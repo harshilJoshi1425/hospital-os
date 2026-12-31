@@ -1,0 +1,149 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function hasRoleDoc() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/userRoles/$(request.auth.uid));
+    }
+
+    function roleData() {
+      return get(/databases/$(database)/documents/userRoles/$(request.auth.uid)).data;
+    }
+
+    function userRole() {
+      return hasRoleDoc() ? roleData().role : '';
+    }
+
+    function isAdmin() {
+      return userRole() == 'admin';
+    }
+
+    function isClinical() {
+      return userRole() == 'clinical';
+    }
+
+    function isStaff() {
+      return isAdmin() || isClinical();
+    }
+
+    function isDevice() {
+      return userRole() == 'device';
+    }
+
+    function isFamily() {
+      return userRole() == 'family';
+    }
+
+    function familyBedId() {
+      return isFamily() ? roleData().bedId : '';
+    }
+
+    function deviceBedId() {
+      return isDevice() ? roleData().bedId : '';
+    }
+
+    function deviceNodeId() {
+      return isDevice() ? roleData().nodeId : '';
+    }
+
+    // Role directory: no self-elevation via public signUp.
+    // The pre-provisioned admin account may bootstrap its own `admin` role document.
+    match /userRoles/{uid} {
+      allow read: if isSignedIn() && (request.auth.uid == uid || isAdmin());
+      allow create, update: if isAdmin()
+        || (isClinical() && request.resource.data.role == 'family')
+        || (isSignedIn()
+          && request.auth.uid == uid
+          && request.auth.token.email == 'admin@cancercarefoundationrajkot.org'
+          && request.resource.data.role == 'admin');
+      allow delete: if isAdmin();
+    }
+
+    // Bed directory
+    match /beds/{bedId} {
+      allow read: if isStaff()
+        || (isDevice() && bedId == deviceBedId())
+        || (isFamily() && bedId == familyBedId());
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Patient records (vitals, medications, billing, emergency contacts)
+    match /patients/{patientId} {
+      allow read: if isStaff()
+        || (isFamily() && resource.data.bedId == familyBedId());
+      allow create, update, delete: if isStaff();
+    }
+
+    // Live ESP32 node telemetry (one document per hardware node, e.g. telemetry/BED01)
+    match /telemetry/{nodeId} {
+      allow read: if isStaff()
+        || (isDevice() && nodeId == deviceNodeId())
+        || (isFamily() && resource.data.bed_id == familyBedId());
+      allow create, update: if isStaff()
+        || (isDevice() && nodeId == deviceNodeId() && request.resource.data.bed_id == deviceBedId());
+      allow delete: if isAdmin();
+    }
+
+    // Hardware device heartbeat registry
+    match /devices/{deviceId} {
+      allow read: if isStaff() || (isDevice() && deviceId == deviceNodeId());
+      allow create, update: if isStaff() || (isDevice() && deviceId == deviceNodeId());
+      allow delete: if isAdmin();
+    }
+
+    // Emergency & SOS alerts (family can create callback inquiry alerts for own bed only)
+    match /alerts/{alertId} {
+      allow read: if isStaff()
+        || (isFamily() && resource.data.bedId == familyBedId());
+      allow create: if isStaff()
+        || (isDevice() && request.resource.data.bedId == deviceBedId())
+        || (isFamily() && request.resource.data.bedId == familyBedId());
+      allow update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Medication administration log
+    match /medicineLogs/{logId} {
+      allow read: if isStaff()
+        || (isFamily() && resource.data.bedId == familyBedId());
+      allow create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // RFID bedside check-in / staff activity logs
+    match /staff/{logId} {
+      allow read: if isStaff()
+        || (isFamily() && resource.data.bedId == familyBedId());
+      allow create: if isStaff()
+        || (isDevice() && request.resource.data.bedId == deviceBedId());
+      allow update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Staff profile directory (clinical/admin internal)
+    match /staffProfiles/{profileId} {
+      allow read, create, update: if isStaff();
+      allow delete: if isAdmin();
+    }
+
+    // Historical ESP32 time-series snapshots (configure Firestore TTL policy on `expireAt`)
+    match /sensorReadings/{readingId} {
+      allow read: if isStaff()
+        || (isFamily() && resource.data.bedId == familyBedId());
+      allow create: if isStaff()
+        || (isDevice() && request.resource.data.bedId == deviceBedId());
+      allow update, delete: if isAdmin();
+    }
+
+    // Deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

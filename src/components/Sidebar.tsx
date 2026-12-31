@@ -8,7 +8,6 @@ import {
   Cpu,
   CreditCard,
   Eye,
-  HeartPulse,
   LayoutDashboard,
   LogOut,
   Pill,
@@ -17,6 +16,7 @@ import {
   Users,
 } from 'lucide-react';
 import { FacilityScale } from '../types';
+import { CcfLogo } from './CcfLogo';
 
 type StaffMember = { id: string; name: string; dept: string };
 
@@ -123,13 +123,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <nav className="w-56 glass-sidebar flex flex-col h-full shrink-0 select-none" id="hospital-sidebar">
       {/* Brand */}
-      <div className="px-4 h-14 flex items-center gap-2.5 border-b border-teal-100/80">
-        <div className="w-8 h-8 rounded-lg skeuo-btn-primary flex items-center justify-center text-white shrink-0">
-          <HeartPulse className="w-4 h-4" />
+      <div className="px-3.5 h-14 flex items-center gap-2.5 border-b border-teal-100/80">
+        <div className="w-9 h-9 rounded-xl bg-white/95 skeuo-socket flex items-center justify-center p-1 shrink-0">
+          <CcfLogo className="w-full h-full" />
         </div>
         <div className="min-w-0">
-          <div className="text-sm font-bold text-slate-900 leading-tight truncate">Karuna OS</div>
-          <div className="text-[11px] text-teal-700/80 font-medium leading-tight truncate">
+          <div className="text-[13px] font-bold text-slate-900 leading-tight truncate">Cancer Care</div>
+          <div className="text-[10px] text-teal-700/80 font-medium leading-tight truncate">
             {scaleLabel} · {userRole === 'admin' ? 'Admin' : 'Clinical'}
           </div>
         </div>
@@ -143,18 +143,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
       {/* Bottom-Left Login Profile + Cloud Sync + Sign Out */}
       <div className="p-3 border-t border-teal-100/80 space-y-2 relative">
-        <button
-          type="button"
-          onClick={() => setFirebaseSynced(!firebaseSynced)}
-          className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg skeuo-well btn-anim-skew text-xs transition-colors group"
-          title="Firebase cloud connection state"
+        <div
+          className="w-full flex items-center justify-between px-3 py-1.5 rounded-lg skeuo-well text-xs"
+          title="Firebase Auth + Firestore live sync status"
         >
-          <span className="text-slate-500 group-hover:text-slate-200 transition-colors">Cloud Sync</span>
-          <span className="flex items-center gap-1.5 font-medium text-slate-700 group-hover:text-white transition-colors">
+          <span className="text-slate-500">Cloud Sync</span>
+          <span className="flex items-center gap-1.5 font-medium text-slate-700">
             <span className={`w-2 h-2 rounded-full ${firebaseSynced ? 'skeuo-led-green' : 'skeuo-led-amber'}`} />
             {firebaseSynced ? 'Connected' : 'Local'}
           </span>
-        </button>
+        </div>
 
         {/* Attending Staff / Admin Identity directly above Sign Out */}
         {userRole === 'admin' ? (

@@ -1,4 +1,10 @@
-import { initializeApp, getApp, getApps } from 'firebase/app';
+import { initializeApp, getApp, getApps, type FirebaseApp } from 'firebase/app';
+import {
+  getAuth,
+  initializeAuth,
+  inMemoryPersistence,
+  type Auth,
+} from 'firebase/auth';
 import {
   getFirestore,
   initializeFirestore,
@@ -53,3 +59,22 @@ function createDb(): Firestore | null {
 }
 
 export const db = createDb();
+export const auth: Auth | null = app ? getAuth(app) : null;
+
+const SECONDARY_APP_NAME = 'hospitalos-bed-provisioner';
+
+/** Isolated secondary Auth instance so admins/clinicians can provision bed accounts without signing out. */
+export const getSecondaryAuth = (): Auth | null => {
+  if (!isFirebaseConfigured() || !app) return null;
+  let secondary: FirebaseApp;
+  try {
+    secondary = getApp(SECONDARY_APP_NAME);
+  } catch {
+    secondary = initializeApp(app.options, SECONDARY_APP_NAME);
+  }
+  try {
+    return initializeAuth(secondary, { persistence: inMemoryPersistence });
+  } catch {
+    return getAuth(secondary);
+  }
+};

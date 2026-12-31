@@ -40,19 +40,17 @@
 #include <DallasTemperature.h>
 #include "MAX30105.h"
 #include "heartRate.h"
+#include "secrets.h" // Copy secrets.example.h -> secrets.h (WiFi + DEVICE_AUTH credentials)
 
 // ======================== USER CONFIGURATION ================================
-const char* WIFI_SSID     = "vivo#1920#F4";
-const char* WIFI_PASSWORD = "12345678";
-
 // Node & Bed Identity (matches HospitalOS frontend BED 01 -> nodeId "BED01")
 const char* NODE_ID    = "BED01";
 const char* BED_ID     = "1";
 const char* PATIENT_ID = "p1"; // Optional; frontend maps automatically via bedId
 
 // Firebase Project Configuration (from your .env.local)
-const char* FIREBASE_PROJECT_ID = "hospitalos-9dcd7";
-const char* FIREBASE_API_KEY    = "AIzaSyCSVgJkHJwIOJaBb9_KjLH2s_jdD9uZmJU";
+const char* FIREBASE_PROJECT_ID  = "hospitalos-9dcd7";
+const char* FIREBASE_API_KEY     = "AIzaSyCSVgJkHJwIOJaBb9_KjLH2s_jdD9uZmJU";
 
 // Optional Google Sheets Apps Script Web App URL (paste your /exec URL here)
 // Leave "" to disable Google Sheets upload from ESP32.
@@ -95,9 +93,9 @@ const unsigned long ULTRASONIC_INTERVAL_MS     = 250;    // 4 Hz distance check
 const unsigned long TEMP_INTERVAL_MS           = 1000;   // 1 Hz DS18B20 conversion
 const unsigned long ECG_SAMPLE_INTERVAL_MS     = 20;     // 50 Hz AD8232 sampling
 const unsigned long SERIAL_LOG_INTERVAL_MS     = 2000;   // 2s Serial output
-const unsigned long TELEMETRY_PUSH_INTERVAL_MS = 5000;   // 5s live Firestore telemetry/BED01
-const unsigned long DEVICE_HEARTBEAT_MS        = 60000;  // 60s Firestore devices/BED01
-const unsigned long HISTORY_PUSH_INTERVAL_MS   = 60000;  // 60s Firestore sensorReadings
+const unsigned long TELEMETRY_PUSH_INTERVAL_MS = 15000;  // 15s live Firestore telemetry/BED01 (~5.7k writes/day)
+const unsigned long DEVICE_HEARTBEAT_MS        = 120000; // 2m Firestore devices/BED01 (~720 writes/day)
+const unsigned long HISTORY_PUSH_INTERVAL_MS   = 120000; // 2m Firestore sensorReadings (~720 writes/day)
 const unsigned long SHEETS_PUSH_INTERVAL_MS    = 30000;  // 30s Google Sheets row
 const unsigned long SOS_COOLDOWN_MS            = 15000;  // Min 15s between touch SOS alerts
 const unsigned long GAS_ALERT_COOLDOWN_MS      = 30000;  // Min 30s between gas alerts
@@ -164,6 +162,12 @@ unsigned long lastSosAlertMs   = 0;
 unsigned long lastGasAlertMs   = 0;
 bool initialSyncDone           = false;
 
+// Firebase Auth token cache (renewed every 50 min; ID tokens expire at 60 min)
+String deviceIdToken           = "";
+String deviceRefreshToken      = "";
+unsigned long tokenAcquiredMs  = 0;
+const unsigned long TOKEN_REFRESH_INTERVAL_MS = 3000000UL;
+
 // ============================ TIME HELPERS ==================================
 void syncNtpTime() {
   // IST offset (+5:30 = 19800s) for local HH:MM:SS display; gmtime() remains UTC
@@ -176,14 +180,23 @@ void syncNtpTime() {
   Serial.println(time(nullptr) >= 1700000000 ? " OK" : " pending");
 }
 
-String utcIsoNow() {
-  time_t nowSec = time(nullptr);
-  if (nowSec < 1700000000) return "1970-01-01T00:00:00Z";
+String utcIsoFromSec(time_t sec) {
+  if (sec < 1700000000) return "1970-01-01T00:00:00Z";
   struct tm tmUtc;
-  gmtime_r(&nowSec, &tmUtc);
+  gmtime_r(&sec, &tmUtc);
   char buf[28];
   strftime(buf, sizeof(buf), "%Y-%m-%dT%H:%M:%SZ", &tmUtc);
   return String(buf);
+}
+
+String utcIsoNow() {
+  return utcIsoFromSec(time(nullptr));
+}
+
+String utcIsoPlusDays(int days) {
+  time_t nowSec = time(nullptr);
+  if (nowSec < 1700000000) return "";
+  return utcIsoFromSec(nowSec + (time_t)days * 86400L);
 }
 
 String localHmsNow() {
@@ -297,8 +310,98 @@ void handleTelemetry() { sendJson(200, telemetryJson()); }
 void handleHealth()    { sendJson(200, "{\"status\":\"ok\",\"node_id\":\"" + String(NODE_ID) + "\",\"bed_id\":\"" + String(BED_ID) + "\"}"); }
 
 // ======================== CLOUD REST PUSH HELPERS ===========================
-bool firestoreRequest(const String& method, const String& docPath, const String& body) {
+String extractJsonString(const String& json, const String& key) {
+  String needle = "\"" + key + "\"";
+  int kPos = json.indexOf(needle);
+  if (kPos < 0) return "";
+  int colon = json.indexOf(':', kPos + needle.length());
+  if (colon < 0) return "";
+  int q1 = json.indexOf('"', colon + 1);
+  if (q1 < 0) return "";
+  int q2 = json.indexOf('"', q1 + 1);
+  if (q2 < 0) return "";
+  return json.substring(q1 + 1, q2);
+}
+
+bool signInDevice() {
   if (WiFi.status() != WL_CONNECTED) return false;
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  String url = "https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + String(FIREBASE_API_KEY);
+  http.setTimeout(6000);
+  if (!http.begin(client, url)) return false;
+  http.addHeader("Content-Type", "application/json");
+
+  String payload = "{\"email\":\"" + jsonEscape(DEVICE_AUTH_EMAIL) + "\",\"password\":\"" + jsonEscape(DEVICE_AUTH_PASSWORD) + "\",\"returnSecureToken\":true}";
+  int code = http.POST(payload);
+  String resp = http.getString();
+  http.end();
+
+  lastBeatMs = 0;
+  if (max30102Available) pulseSensor.clearFIFO();
+
+  if (code >= 200 && code < 300) {
+    String tok = extractJsonString(resp, "idToken");
+    String ref = extractJsonString(resp, "refreshToken");
+    if (tok.length() > 20) {
+      deviceIdToken = tok;
+      if (ref.length() > 10) deviceRefreshToken = ref;
+      tokenAcquiredMs = millis();
+      Serial.println("[AUTH] ESP32 signed into Firebase Auth");
+      return true;
+    }
+  }
+  Serial.printf("[AUTH] Device sign-in failed (%d): %s\n", code, resp.c_str());
+  return false;
+}
+
+bool refreshDeviceToken() {
+  if (deviceRefreshToken.length() == 0) return signInDevice();
+  if (WiFi.status() != WL_CONNECTED) return false;
+
+  WiFiClientSecure client;
+  client.setInsecure();
+  HTTPClient http;
+  String url = "https://securetoken.googleapis.com/v1/token?key=" + String(FIREBASE_API_KEY);
+  http.setTimeout(6000);
+  if (!http.begin(client, url)) return false;
+  http.addHeader("Content-Type", "application/x-www-form-urlencoded");
+
+  String body = "grant_type=refresh_token&refresh_token=" + deviceRefreshToken;
+  int code = http.POST(body);
+  String resp = http.getString();
+  http.end();
+
+  lastBeatMs = 0;
+  if (max30102Available) pulseSensor.clearFIFO();
+
+  if (code >= 200 && code < 300) {
+    String tok = extractJsonString(resp, "id_token");
+    String ref = extractJsonString(resp, "refresh_token");
+    if (tok.length() > 20) {
+      deviceIdToken = tok;
+      if (ref.length() > 10) deviceRefreshToken = ref;
+      tokenAcquiredMs = millis();
+      Serial.println("[AUTH] ESP32 token refreshed");
+      return true;
+    }
+  }
+  Serial.printf("[AUTH] Refresh failed (%d), re-authenticating...\n", code);
+  deviceIdToken = "";
+  deviceRefreshToken = "";
+  return signInDevice();
+}
+
+bool ensureDeviceAuth() {
+  if (deviceIdToken.length() == 0) return signInDevice();
+  if (millis() - tokenAcquiredMs >= TOKEN_REFRESH_INTERVAL_MS) return refreshDeviceToken();
+  return true;
+}
+
+bool firestoreRequestInternal(const String& method, const String& docPath, const String& body, bool retryAuth) {
+  if (WiFi.status() != WL_CONNECTED) return false;
+  if (!ensureDeviceAuth()) return false;
 
   WiFiClientSecure client;
   client.setInsecure();
@@ -314,18 +417,31 @@ bool firestoreRequest(const String& method, const String& docPath, const String&
     return false;
   }
   http.addHeader("Content-Type", "application/json");
+  http.addHeader("Authorization", "Bearer " + deviceIdToken);
 
   int code = (method == "PATCH") ? http.PATCH(body) : http.POST(body);
   bool ok = (code >= 200 && code < 300);
-  if (!ok) {
-    Serial.printf("[FIRESTORE] %s %s failed (%d): %s\n", method.c_str(), docPath.c_str(), code, http.getString().c_str());
-  }
+  String errBody = ok ? "" : http.getString();
   http.end();
 
   // Reset pulse timing after blocking HTTPS call so beat delta isn't skewed
   lastBeatMs = 0;
   if (max30102Available) pulseSensor.clearFIFO();
+
+  if (code == 401 && retryAuth) {
+    deviceIdToken = "";
+    if (signInDevice()) {
+      return firestoreRequestInternal(method, docPath, body, false);
+    }
+  }
+  if (!ok) {
+    Serial.printf("[FIRESTORE] %s %s failed (%d): %s\n", method.c_str(), docPath.c_str(), code, errBody.c_str());
+  }
   return ok;
+}
+
+bool firestoreRequest(const String& method, const String& docPath, const String& body) {
+  return firestoreRequestInternal(method, docPath, body, true);
 }
 
 void pushTelemetryToFirestore() {
@@ -341,6 +457,7 @@ void pushTelemetryToFirestore() {
   String doc = "{\"fields\":{";
   doc += "\"node_id\":" + fsStr(NODE_ID) + ",";
   doc += "\"bed_id\":" + fsStr(BED_ID) + ",";
+  doc += "\"bedId\":" + fsStr(BED_ID) + ",";
   doc += "\"distance_cm\":" + fsDbl(distanceCm, 2) + ",";
   doc += "\"distance_valid\":" + fsBool(distanceValid) + ",";
   doc += "\"gas_analog\":" + fsInt(gasAnalog) + ",";
@@ -409,6 +526,8 @@ void pushSensorReadingToFirestore() {
   doc += "\"rssi\":" + fsInt(WiFi.RSSI()) + ",";
   doc += "\"sosPressed\":" + fsBool(touchState) + ",";
   if (rfidUid.length() > 0) doc += "\"rfidTag\":" + fsStr(rfidUid) + ",";
+  String expireIso = utcIsoPlusDays(30);
+  if (expireIso.length() > 0) doc += "\"expireAt\":" + fsTs(expireIso) + ",";
   doc += "\"source\":" + fsStr("esp32");
   doc += "}}";
 

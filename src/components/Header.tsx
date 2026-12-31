@@ -57,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
       <div className="flex items-center gap-4 min-w-0">
         <div className="hidden md:block">
           <h1 className="text-sm font-semibold text-slate-900">
-            {userRole === 'admin' ? 'Admin Operations & Billing Center' : 'Precision Care Command Center'}
+            {userRole === 'admin' ? 'Cancer Care Operations & Billing' : 'Cancer Care Clinical Surveillance'}
           </h1>
         </div>
 

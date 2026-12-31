@@ -13,6 +13,7 @@ import { FamilyPortal } from './components/FamilyPortal';
 import { ClinicalDashboard } from './components/ClinicalDashboard';
 import { WardSurveillance } from './components/WardSurveillance';
 import { firebaseService } from './services/firebaseService';
+import { authService, fetchUserRole } from './services/authService';
 import { googleSheetsService } from './services/googleSheetsService';
 import { DevicesPanel, GoogleSheetsPanel, MedicineLogsPanel, SensorReadingsPanel, StaffProfilesPanel, TelemetryPanel } from './CloudPanels';
 
@@ -45,7 +46,7 @@ const findHardwareForBed = (bedId: string, list: HardwareTelemetry[]): HardwareT
 const isTelemetryFresh = (t: HardwareTelemetry | undefined, nowMs: number): boolean => {
   if (!t?.updatedAt) return false;
   const ms = Date.parse(t.updatedAt);
-  return !Number.isNaN(ms) && nowMs - ms < 35_000;
+  return !Number.isNaN(ms) && nowMs - ms < 45_000;
 };
 
 const mapHardwareToVitals = (hw: HardwareTelemetry, fallback: Patient['vitals']): Patient['vitals'] => {
@@ -76,7 +77,9 @@ const mapHardwareToVitals = (hw: HardwareTelemetry, fallback: Patient['vitals'])
 };
 
 export default function App() {
+  const cloudOn = firebaseService.isAvailable();
   const [session, setSession] = useState<AuthSession | null>(() => {
+    if (authService.isAvailable()) return null;
     try {
       const saved = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
       return saved ? (JSON.parse(saved) as AuthSession) : null;
@@ -84,6 +87,7 @@ export default function App() {
       return null;
     }
   });
+  const [authReady, setAuthReady] = useState(() => !authService.isAvailable());
   const [facilityScale, setFacilityScale] = useState<FacilityScale>(() => {
     try {
       const saved = window.localStorage.getItem(SCALE_STORAGE_KEY) as FacilityScale | null;
@@ -94,10 +98,10 @@ export default function App() {
   });
 
   const [bedsRaw, setBeds] = useState(initialBeds);
-  const [patients, setPatients] = useState(initialPatients);
-  const [alerts, setAlerts] = useState(initialAlerts);
-  const [staffLogs, setStaffLogs] = useState(initialStaffLogs);
-  const [devices, setDevices] = useState<ESPNode[]>(initialESPNodes);
+  const [patients, setPatients] = useState<Patient[]>(() => (cloudOn ? [] : initialPatients));
+  const [alerts, setAlerts] = useState<EmergencyAlert[]>(() => (cloudOn ? [] : initialAlerts));
+  const [staffLogs, setStaffLogs] = useState<StaffLog[]>(() => (cloudOn ? [] : initialStaffLogs));
+  const [devices, setDevices] = useState<ESPNode[]>(() => (cloudOn ? [] : initialESPNodes));
   const [staffProfiles, setStaffProfiles] = useState<StaffProfile[]>([]);
   const [medicineLogs, setMedicineLogs] = useState<MedicineLog[]>([]);
   const [sensorReadings, setSensorReadings] = useState<SensorReading[]>([]);
@@ -106,14 +110,13 @@ export default function App() {
   const [activeTab, setActiveTab] = useState('bed-console');
   const [focusedBedId, setFocusedBedId] = useState('1');
   const [selectedBed, setSelectedBed] = useState<Bed | null>(null);
-  const cloudOn = firebaseService.isAvailable();
   const [firebaseSynced, setFirebaseSynced] = useState(false);
-  const [isSimulating, setIsSimulating] = useState(true);
+  const [isSimulating, setIsSimulating] = useState(false);
   const [isIntermittentWifi, setIsIntermittentWifi] = useState(false);
   const [currentDoctor, setCurrentDoctor] = useState(doctors[0]);
   const [serialLogs, setSerialLogs] = useState([
     '14:22:10 [BOOT] ESP32-S3 Core initialized successfully.',
-    '14:22:11 [WIFI] Connected to SSID: HospitalOS-Secure',
+    '14:22:11 [WIFI] Connected to SSID: CancerCare-Secure',
     '14:22:11 [RFID] RC522 Reader configured on SPI',
     '14:22:12 [MESH] Synced sub-nodes: BED-01, BED-03, BED-04, BED-06',
     '14:22:15 [SENSOR] DS18B20 calibrated. Node sync complete.',
@@ -135,9 +138,24 @@ export default function App() {
   };
 
   const handleLogout = () => {
+    if (authService.isAvailable()) {
+      void authService.signOut().catch((err) => console.error('[Auth] signOut error:', err));
+    }
     setSession(null);
     setSelectedBed(null);
     setActiveTab('bed-console');
+    setFirebaseSynced(false);
+    if (cloudOn) {
+      setBeds(initialBeds);
+      setPatients([]);
+      setAlerts([]);
+      setStaffLogs([]);
+      setDevices([]);
+      setStaffProfiles([]);
+      setMedicineLogs([]);
+      setSensorReadings([]);
+      setTelemetry([]);
+    }
     try {
       window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
     } catch {
@@ -213,15 +231,112 @@ export default function App() {
     [staffLogs, staffProfiles]
   );
 
-  // ---- FIRESTORE REAL-TIME LISTENERS ----
+  // ---- FIREBASE AUTH STATE HYDRATION ----
+  useEffect(() => {
+    if (!authService.isAvailable()) {
+      setAuthReady(true);
+      return;
+    }
+    const unsub = authService.observeAuth(async (user) => {
+      if (!user) {
+        setSession(null);
+        setFirebaseSynced(false);
+        setAuthReady(true);
+        return;
+      }
+      try {
+        const roleRec = await fetchUserRole(user.uid);
+        if (!roleRec || roleRec.role === 'device') {
+          await authService.signOut();
+          setSession(null);
+          setAuthReady(true);
+          return;
+        }
+
+        let cached: AuthSession | null = null;
+        try {
+          const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+          if (raw) cached = JSON.parse(raw) as AuthSession;
+        } catch {
+          cached = null;
+        }
+
+        const sameIdentity =
+          cached && cached.role === roleRec.role && (roleRec.role !== 'family' || cached.bedId === roleRec.bedId);
+
+        const defaultDisplayName =
+          roleRec.role === 'admin'
+            ? 'Admin Office Desk'
+            : roleRec.role === 'family'
+              ? `BED ${(roleRec.bedId || '1').padStart(2, '0')} Family`
+              : doctors[0].name;
+
+        const hydrated: AuthSession = {
+          role: roleRec.role,
+          bedId: roleRec.role === 'family' ? roleRec.bedId : undefined,
+          displayName: sameIdentity && cached?.displayName ? cached.displayName : defaultDisplayName,
+          staffTitle:
+            sameIdentity && cached?.staffTitle
+              ? cached.staffTitle
+              : roleRec.role === 'admin'
+                ? 'Operations & Billing'
+                : roleRec.role === 'clinical'
+                  ? doctors[0].dept
+                  : undefined,
+        };
+
+        setSession(hydrated);
+        if (hydrated.role === 'clinical') {
+          const matched = doctors.find((d) => d.name === hydrated.displayName);
+          if (matched) setCurrentDoctor(matched);
+        }
+      } catch (err) {
+        console.error('[Auth] Role verification failed:', err);
+        setSession(null);
+      } finally {
+        setAuthReady(true);
+      }
+    });
+    return () => unsub?.();
+  }, []);
+
+  // ---- ROLE-SCOPED FIRESTORE REAL-TIME LISTENERS ----
   const simulatingRef = useRef(isSimulating);
   simulatingRef.current = isSimulating;
   useEffect(() => {
-    if (!firebaseService.isAvailable()) return;
+    if (!cloudOn || !session) return;
     const fail = (error: Error) => {
       setFirebaseSynced(false);
       addLog(`[FIREBASE] ${(error as any).code ?? 'error'}: ${error.message}`);
     };
+
+    if (session.role === 'family') {
+      if (!session.bedId) return;
+      const bedId = session.bedId;
+      const unsubscribers = [
+        firebaseService.subscribeBedById(
+          bedId,
+          (bed) => {
+            if (!bed) return;
+            setBeds((prev) => (prev.some((b) => b.id === bed.id) ? prev.map((b) => (b.id === bed.id ? bed : b)) : [...prev, bed]));
+          },
+          fail
+        ),
+        firebaseService.subscribePatientsByBed(
+          bedId,
+          (list) => {
+            setFirebaseSynced(true);
+            setPatients(list);
+          },
+          fail
+        ),
+        firebaseService.subscribeAlertsByBed(bedId, (list) => setAlerts(list), fail),
+        firebaseService.subscribeTelemetryByBed(bedId, (list) => setTelemetry(list), fail),
+        firebaseService.subscribeStaffLogsByBed(bedId, (list) => setStaffLogs(list), fail),
+      ];
+      return () => unsubscribers.forEach((unsubscribe) => unsubscribe?.());
+    }
+
     const unsubscribers = [
       firebaseService.subscribePatients((list) => {
         setFirebaseSynced(true);
@@ -242,7 +357,7 @@ export default function App() {
       firebaseService.subscribeSensorReadings((list) => setSensorReadings(list), fail),
     ];
     return () => unsubscribers.forEach((unsubscribe) => unsubscribe?.());
-  }, []);
+  }, [cloudOn, session?.role, session?.bedId]);
 
   const lastPacketStampRef = useRef<Record<string, string>>({});
   useEffect(() => {
@@ -288,45 +403,18 @@ export default function App() {
   telemetryRef.current = telemetry;
 
   useEffect(() => {
-    if (!cloudOn) return;
+    if (!cloudOn || !session || session.role === 'family') return;
     const timer = window.setInterval(() => {
       const checkNow = Date.now();
       effectivePatientsRef.current.forEach((p) => {
         const hwLive = isTelemetryFresh(findHardwareForBed(p.bedId, telemetryRef.current), checkNow);
-        if (isSimulating || hwLive) {
+        if (hwLive) {
           cloud(firebaseService.updatePatient(p.id, { vitals: p.vitals, vitalsHistory: p.vitalsHistory }));
         }
       });
     }, 60_000);
     return () => window.clearInterval(timer);
-  }, [cloudOn, isSimulating]);
-
-  useEffect(() => {
-    if (!cloudOn || !isSimulating) return;
-    const timer = window.setInterval(() => {
-      const checkNow = Date.now();
-      effectivePatientsRef.current.forEach((p) => {
-        const hwLive = isTelemetryFresh(findHardwareForBed(p.bedId, telemetryRef.current), checkNow);
-        if (hwLive) return;
-        cloud(
-          firebaseService.createSensorReading({
-            bedId: p.bedId,
-            patientId: p.id,
-            nodeId: `BED${p.bedId.padStart(2, '0')}`,
-            heartRate: p.vitals.heartRate,
-            spo2: p.vitals.spo2,
-            temperature: p.vitals.temperature,
-            aqi: p.vitals.aqi,
-            bloodPressure: p.vitals.bloodPressure,
-            ecgStatus: p.vitals.ecgStatus,
-            sosPressed: false,
-            source: 'simulator',
-          })
-        );
-      });
-    }, 300_000);
-    return () => window.clearInterval(timer);
-  }, [cloudOn, isSimulating]);
+  }, [cloudOn, session?.role]);
 
   const systemHealth = Math.max(10, 100 - activeAlerts.length * 15 - (isIntermittentWifi ? 12 : 0));
   const focusedPatient = effectivePatients.find((patient) => patient.bedId === focusedBedId);
@@ -432,15 +520,31 @@ export default function App() {
       vitalsHistory: [],
     };
     setPatients((current) => [...current, patient]);
-    if (cloudOn)
+    if (cloudOn) {
       cloud(firebaseService.createPatient({ ...patient, vitals: { ...patient.vitals, updatedAt: new Date().toISOString() } }));
+      void authService.syncBedFamilyAccount(bedId, patient.familyPin || '1234', '1234').then((res) => {
+        if (res.ok) addLog(`[AUTH] BED ${bedId.padStart(2, '0')} Family Auth PIN synchronized`);
+        else if (res.reason) addLog(`[AUTH] Bed Auth notice: ${res.reason}`);
+      });
+    }
     setBeds((current) => current.map((bed) => (bed.id === bedId ? { ...bed, patientId: patient.id, status: 'stable' } : bed)));
     setSelectedBed(null);
   };
 
   const updatePatientRecord = (id: string, updates: Partial<Patient>) => {
+    const existing = patients.find((p) => p.id === id);
     setPatients((current) => current.map((patient) => (patient.id === id ? { ...patient, ...updates } : patient)));
-    if (cloudOn) cloud(firebaseService.updatePatient(id, updates));
+    if (cloudOn) {
+      cloud(firebaseService.updatePatient(id, updates));
+      if (existing && updates.familyPin && updates.familyPin.trim() !== (existing.familyPin || '1234')) {
+        void authService
+          .syncBedFamilyAccount(existing.bedId, updates.familyPin.trim(), existing.familyPin || '1234')
+          .then((res) => {
+            if (res.ok) addLog(`[AUTH] BED ${existing.bedId.padStart(2, '0')} Family PIN rotated`);
+            else if (res.reason) addLog(`[AUTH] PIN rotation notice: ${res.reason}`);
+          });
+      }
+    }
   };
 
   const updatePatientNotes = (id: string, notes: string) => {
@@ -495,6 +599,17 @@ export default function App() {
   };
 
   // ---- ROLE 0: LOGIN ----
+  if (!authReady) {
+    return (
+      <div className="min-h-screen w-screen clinical-backdrop flex items-center justify-center p-6">
+        <div className="glass-surface rounded-2xl px-6 py-5 flex items-center gap-3 text-xs font-medium text-slate-600">
+          <span className="w-2.5 h-2.5 rounded-full skeuo-led-green animate-pulse" />
+          <span>Verifying secure Firebase session...</span>
+        </div>
+      </div>
+    );
+  }
+
   if (!session) {
     return (
       <LoginPage

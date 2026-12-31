@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Building2,
   HeartHandshake,
-  HeartPulse,
   KeyRound,
   Lock,
   Stethoscope,
@@ -12,6 +11,8 @@ import {
 } from 'lucide-react';
 import { AuthSession, Bed, FacilityScale, Patient, UserRole } from '../types';
 import { ThemeToggle } from './ThemeToggle';
+import { CcfLogo } from './CcfLogo';
+import { authService, normalizeBedToken } from '../services/authService';
 
 interface LoginPageProps {
   beds: Bed[];
@@ -30,12 +31,6 @@ const CLINICAL_USERS = [
   { name: 'Nurse Sunita P.', title: 'Hospice Liaison Nurse' },
 ];
 
-const normalizeBedToken = (value: string): string => {
-  const clean = value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
-  const digits = clean.replace(/\D/g, '');
-  return digits ? String(parseInt(digits, 10)) : clean;
-};
-
 export const LoginPage: React.FC<LoginPageProps> = ({
   beds,
   patients,
@@ -53,8 +48,11 @@ export const LoginPage: React.FC<LoginPageProps> = ({
   const [bedInput, setBedInput] = useState('BED 01');
   const [familyPin, setFamilyPin] = useState('1234');
   const [error, setError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
+  const visibleScaleBeds = beds.slice(0, facilityScale === 'home-clinic' ? 4 : beds.length);
   const occupiedBeds = beds.filter((b) => patients.some((p) => p.bedId === b.id));
+  const quickBeds = occupiedBeds.length > 0 ? occupiedBeds : visibleScaleBeds;
 
   const switchRole = (next: UserRole) => {
     setRole(next);
@@ -76,28 +74,82 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     setStep('form');
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
 
+    const useFirebaseAuth = authService.isAvailable();
+
     if (role === 'clinical') {
-      const u = username.trim().toLowerCase();
-      if ((u === 'doctor' || u === 'nurse' || u === 'clinical' || u === 'staff') && password === 'care123') {
-        const picked = CLINICAL_USERS.find((c) => c.name === clinician) || CLINICAL_USERS[0];
-        onLogin({ role: 'clinical', displayName: picked.name, staffTitle: picked.title });
+      const picked = CLINICAL_USERS.find((c) => c.name === clinician) || CLINICAL_USERS[0];
+      if (!useFirebaseAuth) {
+        const u = username.trim().toLowerCase();
+        if ((u === 'doctor' || u === 'nurse' || u === 'clinical' || u === 'staff') && password === 'care123') {
+          onLogin({ role: 'clinical', displayName: picked.name, staffTitle: picked.title });
+          return;
+        }
+        setError('Invalid credentials. Use ID "doctor" (or "nurse") and passcode "care123".');
         return;
       }
-      setError('Invalid credentials. Use ID "doctor" (or "nurse") and passcode "care123".');
+
+      setSubmitting(true);
+      try {
+        const session = await authService.signInRole({
+          role: 'clinical',
+          identifier: username,
+          password,
+          displayName: picked.name,
+          staffTitle: picked.title,
+        });
+        onLogin(session);
+      } catch (err: any) {
+        const code = err?.code as string | undefined;
+        if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+          setError('Invalid Clinical ID or passcode. Try "doctor" / "care123" (or full email).');
+        } else if (code === 'auth/too-many-requests') {
+          setError('Too many failed attempts. Please wait a minute before trying again.');
+        } else {
+          setError(err?.message || 'Unable to sign in to Clinical portal.');
+        }
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
     if (role === 'admin') {
-      const u = username.trim().toLowerCase();
-      if ((u === 'admin' || u === 'office' || u === 'reception') && password === 'admin123') {
-        onLogin({ role: 'admin', displayName: 'Admin Office Desk', staffTitle: 'Operations & Billing' });
+      if (!useFirebaseAuth) {
+        const u = username.trim().toLowerCase();
+        if ((u === 'admin' || u === 'office' || u === 'reception') && password === 'admin123') {
+          onLogin({ role: 'admin', displayName: 'Admin Office Desk', staffTitle: 'Operations & Billing' });
+          return;
+        }
+        setError('Invalid credentials. Use ID "admin" and passcode "admin123".');
         return;
       }
-      setError('Invalid credentials. Use ID "admin" and passcode "admin123".');
+
+      setSubmitting(true);
+      try {
+        const session = await authService.signInRole({
+          role: 'admin',
+          identifier: username,
+          password,
+          displayName: 'Admin Office Desk',
+          staffTitle: 'Operations & Billing',
+        });
+        onLogin(session);
+      } catch (err: any) {
+        const code = err?.code as string | undefined;
+        if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+          setError('Invalid Department ID or passcode. Try "admin" / "admin123".');
+        } else if (code === 'auth/too-many-requests') {
+          setError('Too many failed attempts. Please wait a minute before trying again.');
+        } else {
+          setError(err?.message || 'Unable to sign in to Admin Desk.');
+        }
+      } finally {
+        setSubmitting(false);
+      }
       return;
     }
 
@@ -109,23 +161,49 @@ export const LoginPage: React.FC<LoginPageProps> = ({
       setError(`Bed "${bedInput}" not found. Enter a bed name such as BED 01 or BED 03.`);
       return;
     }
-    const admittedPatient = patients.find((p) => p.bedId === matchedBed.id);
-    if (!admittedPatient) {
-      setError(`${matchedBed.label} is currently vacant. Family access activates upon admission.`);
-      return;
-    }
-    const expectedPin = (admittedPatient.familyPin || '1234').trim();
-    if (familyPin.trim() !== expectedPin) {
-      setError(`Incorrect PIN for ${matchedBed.label}. Check your admission slip or ask Admin Office.`);
+
+    if (!useFirebaseAuth) {
+      const admittedPatient = patients.find((p) => p.bedId === matchedBed.id);
+      if (!admittedPatient) {
+        setError(`${matchedBed.label} is currently vacant. Family access activates upon admission.`);
+        return;
+      }
+      const expectedPin = (admittedPatient.familyPin || '1234').trim();
+      if (familyPin.trim() !== expectedPin) {
+        setError(`Incorrect PIN for ${matchedBed.label}. Check your admission slip or ask Admin Office.`);
+        return;
+      }
+      onLogin({
+        role: 'family',
+        displayName: `${matchedBed.label} Family`,
+        bedId: matchedBed.id,
+        staffTitle: admittedPatient.name,
+      });
       return;
     }
 
-    onLogin({
-      role: 'family',
-      displayName: `${matchedBed.label} Family`,
-      bedId: matchedBed.id,
-      staffTitle: admittedPatient.name,
-    });
+    setSubmitting(true);
+    try {
+      const session = await authService.signInRole({
+        role: 'family',
+        identifier: matchedBed.id,
+        password: familyPin,
+        displayName: `${matchedBed.label} Family`,
+        expectedBedId: matchedBed.id,
+      });
+      onLogin(session);
+    } catch (err: any) {
+      const code = err?.code as string | undefined;
+      if (code === 'auth/invalid-credential' || code === 'auth/wrong-password' || code === 'auth/user-not-found') {
+        setError(`Incorrect PIN for ${matchedBed.label}. Check your admission slip or ask Admin Office.`);
+      } else if (code === 'auth/too-many-requests') {
+        setError('Too many failed attempts. Please wait a minute before trying again.');
+      } else {
+        setError(err?.message || `Unable to verify credentials for ${matchedBed.label}.`);
+      }
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const scaleOptions: { id: FacilityScale; label: string }[] = [
@@ -159,12 +237,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         {/* Brand Header */}
         <div className="flex items-center justify-between gap-3 pb-4 border-b border-teal-100/80">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 skeuo-btn-primary rounded-xl flex items-center justify-center text-white shrink-0">
-              <HeartPulse className="w-5 h-5" />
+            <div className="w-11 h-11 bg-white/95 rounded-xl skeuo-socket flex items-center justify-center p-1.5 shrink-0">
+              <CcfLogo className="w-full h-full" />
             </div>
             <div>
-              <h1 className="text-base font-bold text-slate-900 leading-tight">Karuna HospitalOS</h1>
-              <p className="text-xs text-teal-700 font-medium">Recovery &amp; Live Care</p>
+              <h1 className="text-base font-bold text-slate-900 leading-tight">Cancer Care Foundation</h1>
+              <p className="text-xs text-teal-700 font-medium">Rajkot · Hopes &amp; Happiness</p>
             </div>
           </div>
 
@@ -458,9 +536,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
                     </div>
                   </div>
                   <div>
-                    <p className="text-[11px] text-slate-400 mb-1.5">Occupied Beds (Demo PIN: 1234)</p>
+                    <p className="text-[11px] text-slate-400 mb-1.5">Select Bed (Default Admission PIN: 1234)</p>
                     <div className="flex flex-wrap gap-1.5">
-                      {occupiedBeds.map((b) => (
+                      {quickBeds.map((b) => (
                         <button
                           key={b.id}
                           type="button"
@@ -487,14 +565,17 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
               <button
                 type="submit"
-                className="w-full py-2.5 rounded-full text-xs font-semibold skeuo-btn-primary login-glow-btn btn-anim-curtain"
+                disabled={submitting}
+                className="w-full py-2.5 rounded-full text-xs font-semibold skeuo-btn-primary login-glow-btn btn-anim-curtain disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 <span className="btn-curtain-face rounded-full">
-                  {role === 'clinical'
-                    ? 'Open Clinical Surveillance'
-                    : role === 'admin'
-                      ? 'Open Admin Operations'
-                      : `View ${bedInput.toUpperCase() || 'Bed'} Care Portal`}
+                  {submitting
+                    ? 'Verifying Firebase Auth...'
+                    : role === 'clinical'
+                      ? 'Open Clinical Surveillance'
+                      : role === 'admin'
+                        ? 'Open Admin Operations'
+                        : `View ${bedInput.toUpperCase() || 'Bed'} Care Portal`}
                 </span>
                 <span className="btn-curtain-letters" aria-hidden="true">
                   {(role === 'clinical'
@@ -534,8 +615,12 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             ))}
           </div>
           <span className="flex items-center gap-1.5 font-medium text-slate-600">
-            <span className={`w-2 h-2 rounded-full ${firebaseSynced ? 'skeuo-led-green' : 'skeuo-led-amber'}`} />
-            {firebaseSynced ? 'Cloud Synced' : 'Connecting'}
+            <span
+              className={`w-2 h-2 rounded-full ${
+                firebaseSynced || authService.isAvailable() ? 'skeuo-led-green' : 'skeuo-led-amber'
+              }`}
+            />
+            {firebaseSynced ? 'Cloud Synced' : authService.isAvailable() ? 'Auth Protected' : 'Offline Mode'}
           </span>
         </div>
       </div>

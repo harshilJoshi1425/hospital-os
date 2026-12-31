@@ -82,7 +82,7 @@ export const TelemetryPanel: React.FC<{ telemetry: HardwareTelemetry[] }> = ({ t
 export const SensorReadingsPanel: React.FC<{ readings: SensorReading[] }> = ({ readings }) => {
   const exportCsv = () => {
     googleSheetsService.downloadCsv(
-      `hospitalos-sensor-readings-${new Date().toISOString().slice(0, 10)}.csv`,
+      `cancercare-sensor-readings-${new Date().toISOString().slice(0, 10)}.csv`,
       ['Timestamp', 'Bed', 'Node', 'HR (BPM)', 'SpO2 (%)', 'Temp (C)', 'Distance (cm)', 'AQI', 'ECG', 'SOS Pressed', 'RFID', 'Source'],
       readings.map((r) => [
         r.timestamp ? new Date(r.timestamp).toISOString() : '',
@@ -153,7 +153,7 @@ export const GoogleSheetsPanel: React.FC<{ telemetry: HardwareTelemetry[] }> = (
       touchSos: first?.touchState ?? false,
       rfidUid: first?.rfidUid ?? '',
       rssi: first?.wifiSignalStrength ?? '',
-      note: 'Synced from HospitalOS Dashboard',
+      note: 'Synced from Cancer Care Foundation Dashboard',
     });
     setStatusMsg(ok ? 'Snapshot sent to Google Sheets! Check your spreadsheet.' : 'Please enter a valid https://script.google.com/.../exec URL first.');
   };
@@ -217,7 +217,7 @@ export const StaffProfilesPanel: React.FC<{ profiles: StaffProfile[] }> = ({ pro
 export const MedicineLogsPanel: React.FC<{ logs: MedicineLog[] }> = ({ logs }) => {
   const exportCsv = () => {
     googleSheetsService.downloadCsv(
-      `hospitalos-medicine-logs-${new Date().toISOString().slice(0, 10)}.csv`,
+      `cancercare-medicine-logs-${new Date().toISOString().slice(0, 10)}.csv`,
       ['When', 'Patient', 'Bed', 'Medication', 'Dosage', 'Schedule', 'Status', 'Administered By'],
       logs.map((l) => [
         hms(l.administeredAt ?? l.createdAt), l.patientName, l.bedId,

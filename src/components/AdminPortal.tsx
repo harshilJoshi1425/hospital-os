@@ -165,7 +165,7 @@ export const AdminPortal: React.FC<AdminPortalProps> = ({
 
   const exportBillingCsv = () => {
     googleSheetsService.downloadCsv(
-      `hospitalos-billing-${new Date().toISOString().slice(0, 10)}.csv`,
+      `cancercare-billing-${new Date().toISOString().slice(0, 10)}.csv`,
       ['Bed', 'Patient', 'Condition', 'Address', 'Emergency Contact', 'Phone', 'Family PIN', 'Total Billed', 'Amount Paid', 'Balance Due'],
       visiblePatients.map((p) => {
         const billed = p.billing?.totalBilled ?? 0;

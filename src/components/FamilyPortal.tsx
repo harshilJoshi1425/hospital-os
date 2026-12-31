@@ -23,6 +23,7 @@ import {
 import { Bed, EmergencyAlert, FacilityScale, HardwareTelemetry, Patient, StaffLog } from '../types';
 import { VitalsTrendChart } from './VitalsTelemetry';
 import { ThemeToggle } from './ThemeToggle';
+import { CcfLogo } from './CcfLogo';
 
 interface FamilyPortalProps {
   bed: Bed | undefined;
@@ -203,14 +204,14 @@ export const FamilyPortal: React.FC<FamilyPortalProps> = ({
 
   return (
     <div className="flex h-screen w-screen overflow-hidden clinical-backdrop text-slate-800">
-      {/* Left White Sidebar (HealthCare+ style) */}
+      {/* Left Cancer Care Foundation Sidebar */}
       <aside className="hidden md:flex w-56 glass-sidebar flex-col shrink-0">
-        <div className="px-4 h-14 flex items-center gap-2.5 border-b border-slate-200/60">
-          <div className="w-8 h-8 rounded-lg skeuo-btn-primary flex items-center justify-center text-white">
-            <HeartHandshake className="w-4 h-4" />
+        <div className="px-3.5 h-14 flex items-center gap-2.5 border-b border-slate-200/60">
+          <div className="w-9 h-9 rounded-xl bg-white/95 skeuo-socket flex items-center justify-center p-1 shrink-0">
+            <CcfLogo className="w-full h-full" />
           </div>
           <div className="min-w-0">
-            <div className="text-sm font-bold text-slate-900 leading-tight truncate">HealthCare+</div>
+            <div className="text-[13px] font-bold text-slate-900 leading-tight truncate">Cancer Care</div>
             <div className="text-[11px] text-slate-400 truncate">Family Portal · {bed.label}</div>
           </div>
         </div>
