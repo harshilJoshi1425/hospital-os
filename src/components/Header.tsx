@@ -1,35 +1,36 @@
 import React, { useEffect, useState } from 'react';
-import { Shield, Bell, UserCheck, Heart, Sparkles, RefreshCw, LogIn, ChevronDown, CheckCircle, BedDouble, Wifi, WifiOff, Cpu } from 'lucide-react';
-import { Bed, HardwareTelemetry } from '../types';
+import { Bell, BedDouble, CheckCircle2, ChevronDown, Cpu, Pause, Play } from 'lucide-react';
+import { Bed, FacilityScale, HardwareTelemetry } from '../types';
+import { ThemeToggle } from './ThemeToggle';
 
 interface HeaderProps {
   systemHealth: number;
   activeEmergency: string | null;
-  currentDoctor: { name: string; dept: string; id: string };
-  availableDoctors: { name: string; dept: string; id: string }[];
-  setCurrentDoctor: (doc: any) => void;
   onTriggerRandomVitals: () => void;
   isSimulating: boolean;
   focusedBedId: string;
   onFocusedBedChange: (bedId: string) => void;
   beds: Bed[];
   hardwareTelemetry?: HardwareTelemetry[];
+  userRole?: 'admin' | 'clinical';
+  facilityScale?: FacilityScale;
+  onFacilityScaleChange?: (scale: FacilityScale) => void;
+  onOpenAlerts?: () => void;
 }
 
 export const Header: React.FC<HeaderProps> = ({
-  systemHealth,
   activeEmergency,
-  currentDoctor,
-  availableDoctors,
-  setCurrentDoctor,
   onTriggerRandomVitals,
   isSimulating,
   focusedBedId,
   onFocusedBedChange,
   beds,
   hardwareTelemetry = [],
+  userRole = 'clinical',
+  facilityScale = 'small-hospital',
+  onFacilityScaleChange,
+  onOpenAlerts,
 }) => {
-  const [showDocMenu, setShowDocMenu] = useState(false);
   const [showBedMenu, setShowBedMenu] = useState(false);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
@@ -38,183 +39,134 @@ export const Header: React.FC<HeaderProps> = ({
     return () => window.clearInterval(timer);
   }, []);
 
-  const activeFocusBed = beds.find(b => b.id === focusedBedId) || beds[0];
+  const activeFocusBed = beds.find((b) => b.id === focusedBedId) || beds[0];
   const paddedBed = `BED${focusedBedId.padStart(2, '0')}`;
   const connectedNode = hardwareTelemetry.find(
-    t => t.bedId === focusedBedId || t.nodeId === paddedBed || t.nodeId === `BED${focusedBedId}` || (focusedBedId === '1' && t.nodeId === 'NODE-01')
+    (t) =>
+      t.bedId === focusedBedId ||
+      t.nodeId === paddedBed ||
+      t.nodeId === `BED${focusedBedId}` ||
+      (focusedBedId === '1' && t.nodeId === 'NODE-01')
   );
   const updatedMs = connectedNode?.updatedAt ? Date.parse(connectedNode.updatedAt) : NaN;
-  const isNodeLive = Boolean(connectedNode && !Number.isNaN(updatedMs) && (nowMs - updatedMs) < 35000);
-  const isNodeConnected = Boolean(connectedNode);
+  const isNodeLive = Boolean(connectedNode && !Number.isNaN(updatedMs) && nowMs - updatedMs < 35000);
 
   return (
-    <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 z-10 shadow-sm" id="hospital-header">
-      {/* Station Title & Status Glares */}
-      <div className="flex items-center gap-6">
-        <div className="flex flex-col">
-          <h1 className="font-bold text-xs text-slate-850 uppercase tracking-widest flex items-center gap-2">
-            Karuna Hospice IoT
-            <span className="text-[9px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 rounded-full font-mono font-black tracking-tight">
-              PALLIATIVE CONSOLE
-            </span>
+    <header className="h-14 glass-topbar flex items-center justify-between px-6 shrink-0 z-10" id="hospital-header">
+      {/* Left: Title & Bed Focus / Facility Selector */}
+      <div className="flex items-center gap-4 min-w-0">
+        <div className="hidden md:block">
+          <h1 className="text-sm font-semibold text-slate-900">
+            {userRole === 'admin' ? 'Admin Operations & Billing Center' : 'Precision Care Command Center'}
           </h1>
-          <span className="text-[10px] text-slate-400 font-mono font-black uppercase -mt-0.5">Mattress Telemetry System</span>
         </div>
 
-        {/* Persistent Mattress Module Node Focus Selector */}
-        <div className="relative font-sans">
-          <button
-            onClick={() => setShowBedMenu(!showBedMenu)}
-            className="flex items-center gap-2 px-3 py-1.5 bg-slate-900 text-white hover:bg-slate-800 rounded-lg text-xs font-black tracking-wide cursor-pointer transition-all border border-slate-850"
-            id="header-bed-selector-btn"
-          >
-            <BedDouble className="w-3.5 h-3.5 text-indigo-400" />
-            <span className="font-mono text-xs">BED FOCUS: {activeFocusBed?.label}</span>
-            <ChevronDown className="w-3 h-3 text-slate-400" />
-          </button>
-
-          {showBedMenu && (
-            <div className="absolute left-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-2xl w-60 z-50 py-1 divide-y divide-slate-100 animate-in fade-in slide-in-from-top-1 duration-150">
-              <div className="px-3.5 py-1.5 text-[9px] uppercase tracking-widest text-slate-400 font-bold font-mono">
-                MATTRESS HARDWARE UNITS
-              </div>
-              <div className="max-h-64 overflow-y-auto py-1">
-                {beds.map((b) => (
-                  <button
-                    key={b.id}
-                    onClick={() => {
-                      onFocusedBedChange(b.id);
-                      setShowBedMenu(false);
-                    }}
-                    className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between ${
-                      b.id === focusedBedId
-                        ? 'bg-indigo-50 text-indigo-700 font-black'
-                        : 'hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <div className="flex flex-col">
-                      <span className="font-bold font-mono">{b.label} Ward Unit</span>
-                      <span className="text-[9px] text-slate-400 italic font-mono">
-                        {b.patientId ? "ACTIVE HOSPICE CASE" : "VACANT DEVICE"}
-                      </span>
-                    </div>
-                    {b.id === focusedBedId && <CheckCircle className="w-3.5 h-3.5 text-indigo-600" />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Dynamic Hardware Connectivity & Alerts Flasher */}
-        <div className="flex gap-2 items-center">
-          {/* Real Hardware Node Connection Status Indicator */}
-          {isNodeLive ? (
-            <div 
-              className="flex items-center gap-2 bg-emerald-50 text-emerald-900 border border-emerald-200 px-3 py-1 rounded-lg text-[10px] font-mono shadow-xs"
-              title={`ESP32 Hardware Node ${connectedNode?.nodeId} is actively streaming to Firestore`}
+        {userRole === 'admin' ? (
+          onFacilityScaleChange && (
+            <select
+              value={facilityScale}
+              onChange={(e) => onFacilityScaleChange(e.target.value as FacilityScale)}
+              className="text-xs font-medium skeuo-btn text-slate-700 rounded-lg px-2.5 py-1.5 outline-none cursor-pointer"
+              title="Deployment Scale"
             >
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <div className="flex items-center gap-1.5 font-bold">
-                <Cpu className="w-3 h-3 text-emerald-600" />
-                <span>ESP32 [{connectedNode?.nodeId}] LIVE</span>
-                <span className="text-[9px] text-emerald-600 font-normal">
-                  ({connectedNode?.wifiSignalStrength ? `${connectedNode.wifiSignalStrength}dBm` : 'Connected'})
-                </span>
-              </div>
-            </div>
-          ) : isNodeConnected ? (
-            <div 
-              className="flex items-center gap-2 bg-amber-50 text-amber-900 border border-amber-200 px-3 py-1 rounded-lg text-[10px] font-mono shadow-xs"
-              title={`Last telemetry from ${connectedNode?.nodeId} was > 35s ago`}
+              <option value="home-clinic">Home Clinic (4 Beds)</option>
+              <option value="small-hospital">Small Hospital (12 Beds)</option>
+              <option value="multi-ward">Multi-Ward Hospital</option>
+            </select>
+          )
+        ) : (
+          <div className="relative">
+            <button
+              onClick={() => setShowBedMenu(!showBedMenu)}
+              className="flex items-center gap-2 px-3 py-1.5 skeuo-btn btn-anim-jello text-slate-700 rounded-lg text-xs font-medium"
+              id="header-bed-selector-btn"
             >
-              <span className="w-2 h-2 rounded-full bg-amber-500"></span>
-              <div className="flex items-center gap-1.5 font-bold">
-                <Cpu className="w-3 h-3 text-amber-600" />
-                <span>ESP32 [{connectedNode?.nodeId}] IDLE</span>
-              </div>
-            </div>
-          ) : (
-            <div 
-              className="flex items-center gap-2 bg-slate-100 text-slate-600 border border-slate-200 px-3 py-1 rounded-lg text-[10px] font-mono"
-              title="No active ESP32 telemetry packet detected in Firestore for this bed."
-            >
-              <span className="w-2 h-2 rounded-full bg-amber-400"></span>
-              <div className="flex items-center gap-1.5 font-bold">
-                <WifiOff className="w-3 h-3 text-slate-400" />
-                <span>HARDWARE STANDBY</span>
-              </div>
-            </div>
-          )}
+              <BedDouble className="w-3.5 h-3.5 text-teal-600" />
+              <span>{activeFocusBed?.label}</span>
+              <ChevronDown className={`w-3.5 h-3.5 text-slate-400 transition-transform duration-200 ${showBedMenu ? 'rotate-180' : ''}`} />
+            </button>
 
-          {activeEmergency && (
-            <div className="flex items-center gap-1.5 bg-rose-50 text-rose-700 px-3 py-1 rounded-lg text-[10px] font-black font-mono border border-rose-100 shadow-sm animate-pulse">
-              <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping"></span>
-              ALARM CALL
-            </div>
-          )}
-
-          <button
-            onClick={onTriggerRandomVitals}
-            className={`flex items-center gap-1 text-[10px] px-2.5 py-1 rounded-lg border transition-all ${
-              isSimulating
-                ? 'bg-indigo-600 border-indigo-600 text-white font-bold'
-                : 'bg-white border-slate-200 text-slate-600 hover:text-slate-800 hover:bg-slate-50'
-            }`}
-            title="Toggle software simulation stream for vacant/unconnected beds"
-          >
-            <RefreshCw className={`w-3 h-3 ${isSimulating ? 'animate-spin' : ''}`} />
-            {isSimulating ? 'SIM: ON' : 'SIM: OFF'}
-          </button>
-        </div>
-      </div>
-
-      {/* Right Column: Physician Profile Shift Selector */}
-      <div className="flex items-center gap-4 relative">
-        <div className="text-right cursor-pointer" onClick={() => setShowDocMenu(!showDocMenu)}>
-          <div className="text-xs font-bold text-slate-800 flex items-center justify-end gap-1 select-none">
-            {currentDoctor.name}
-            <ChevronDown className="w-3 h-3 text-slate-400" />
-          </div>
-          <div className="text-[10px] text-slate-500 font-mono">{currentDoctor.dept}</div>
-        </div>
-
-        {/* Doctor selector overlay dropdown */}
-        {showDocMenu && (
-          <div className="absolute right-12 top-11 bg-white border border-slate-205 rounded-xl shadow-2xl w-56 z-50 py-1 divide-y divide-slate-100 animate-in fade-in slide-in-from-top-2 duration-150 font-sans">
-            <div className="px-3.5 py-1.5 text-[9px] uppercase tracking-wider text-slate-400 font-bold">
-              ONCOLOGY STAFF ON DUTY
-            </div>
-            {availableDoctors.map((doc) => (
-              <button
-                key={doc.id}
-                onClick={() => {
-                  setCurrentDoctor(doc);
-                  setShowDocMenu(false);
-                }}
-                className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between ${
-                  doc.id === currentDoctor.id
-                    ? 'bg-indigo-50 text-indigo-700 font-bold'
-                    : 'hover:bg-slate-50 text-slate-600'
-                }`}
-              >
-                <div>
-                  <div className="font-semibold text-slate-800">{doc.name}</div>
-                  <div className="text-[9px] opacity-70 font-mono">{doc.dept}</div>
+            {showBedMenu && (
+              <div className="absolute left-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-lg w-60 z-50 py-1 divide-y divide-slate-100">
+                <div className="px-3.5 py-2 text-[11px] font-medium text-slate-400">Select Monitored Bed</div>
+                <div className="max-h-64 overflow-y-auto py-1">
+                  {beds.map((b) => (
+                    <button
+                      key={b.id}
+                      onClick={() => {
+                        onFocusedBedChange(b.id);
+                        setShowBedMenu(false);
+                      }}
+                      className={`w-full text-left px-3.5 py-2 text-xs flex items-center justify-between btn-anim-nav ${
+                        b.id === focusedBedId ? 'bg-slate-100 text-slate-900 font-semibold' : 'hover:bg-slate-50 text-slate-600'
+                      }`}
+                    >
+                      <div>
+                        <span className="font-medium">{b.label}</span>
+                        <span className="block text-[11px] text-slate-400">
+                          {b.patientId ? 'Occupied' : 'Vacant'} · {b.ward}
+                        </span>
+                      </div>
+                      {b.id === focusedBedId && <CheckCircle2 className="w-3.5 h-3.5 text-teal-600" />}
+                    </button>
+                  ))}
                 </div>
-                {doc.id === currentDoctor.id && <UserCheck className="w-4 h-4 text-indigo-600" />}
-              </button>
-            ))}
+              </div>
+            )}
           </div>
         )}
 
-        {/* User avatar with clinical state badge */}
-        <div 
-          className="w-9 h-9 rounded-full border border-slate-200 relative flex items-center justify-center bg-slate-100 font-black text-slate-700 cursor-pointer select-none text-xs hover:border-slate-350 transition-colors"
-          onClick={() => setShowDocMenu(!showDocMenu)}
-        >
-          {currentDoctor.name.split(' ').slice(-1)[0][0] || 'D'}
-          <div className="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 bg-emerald-500 border-2 border-white rounded-full"></div>
+        {/* Hardware Node Pill */}
+        {isNodeLive ? (
+          <div
+            className="hidden sm:flex items-center gap-1.5 skeuo-well text-emerald-800 px-3 py-1 rounded-full text-xs font-medium"
+            title={`ESP32 node ${connectedNode?.nodeId} streaming live`}
+          >
+            <span className="w-2 h-2 rounded-full skeuo-led-green" />
+            <Cpu className="w-3.5 h-3.5 text-emerald-700" />
+            <span>ESP32 {connectedNode?.nodeId} Live</span>
+            {connectedNode?.wifiSignalStrength && (
+              <span className="text-[11px] text-emerald-600">({connectedNode.wifiSignalStrength} dBm)</span>
+            )}
+          </div>
+        ) : (
+          <div
+            className="hidden sm:flex items-center gap-1.5 skeuo-well text-slate-500 px-3 py-1 rounded-full text-xs"
+            title="No fresh ESP32 telemetry in the last 35 seconds"
+          >
+            <span className="w-2 h-2 rounded-full bg-slate-300 shadow-inner" />
+            <span>{connectedNode ? `ESP32 ${connectedNode.nodeId} Idle` : 'Hardware Standby'}</span>
+          </div>
+        )}
+      </div>
+
+      {/* Right: Alerts, Simulator & Top-Right Theme Switch */}
+      <div className="flex items-center gap-2.5 relative">
+        {activeEmergency && (
+          <button
+            type="button"
+            onClick={onOpenAlerts}
+            className="flex items-center gap-1.5 skeuo-btn-danger btn-anim-sos-beacon px-3 py-1 rounded-full text-xs font-medium"
+          >
+            <Bell className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Active Alert</span>
+          </button>
+        )}
+
+        {userRole !== 'admin' && (
+          <button
+            type="button"
+            onClick={onTriggerRandomVitals}
+            className="hidden sm:flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-lg skeuo-btn btn-anim-jello text-slate-700 font-medium"
+            title="Toggle background demo stream for beds without live ESP32 hardware"
+          >
+            {isSimulating ? <Pause className="w-3 h-3 text-slate-500" /> : <Play className="w-3 h-3 text-slate-500" />}
+            <span>{isSimulating ? 'Demo Stream On' : 'Demo Paused'}</span>
+          </button>
+        )}
+
+        <div className="pl-2 border-l border-teal-100/80 flex items-center">
+          <ThemeToggle />
         </div>
       </div>
     </header>

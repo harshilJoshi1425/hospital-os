@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Download, Send } from 'lucide-react';
 import { ESPNode, HardwareTelemetry, MedicineLog, SensorReading, StaffProfile } from './types';
 import { ago, hms } from './normalizers';
 import { googleSheetsService } from './services/googleSheetsService';
@@ -11,18 +12,18 @@ const Card: React.FC<{
   action?: React.ReactNode;
   children: React.ReactNode;
 }> = ({ title, subtitle, count, empty, action, children }) => (
-  <section className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-    <header className="flex items-center justify-between px-4 py-3 border-b border-slate-100 gap-2">
+  <section className="glass-surface rounded-xl">
+    <header className="flex items-center justify-between px-4 py-3 border-b border-slate-200/60 gap-2">
       <div>
-        <h3 className="text-sm font-black text-slate-800">{title}</h3>
+        <h3 className="text-sm font-bold text-slate-800">{title}</h3>
         <p className="text-[10px] font-mono text-slate-400 mt-0.5">{subtitle}</p>
       </div>
       <div className="flex items-center gap-2">
         {action}
-        <span className="text-[10px] font-mono bg-slate-100 text-slate-600 rounded px-2 py-1">{count} docs</span>
+        <span className="text-[10px] font-mono skeuo-well text-slate-600 rounded px-2 py-1">{count} docs</span>
       </div>
     </header>
-    {count === 0 ? <p className="p-4 text-xs text-slate-400">{empty}</p> : <div className="overflow-x-auto">{children}</div>}
+    {count === 0 ? <p className="p-4 text-xs text-slate-400">{empty}</p> : <div className="overflow-x-auto rounded-b-xl">{children}</div>}
   </section>
 );
 
@@ -101,9 +102,15 @@ export const SensorReadingsPanel: React.FC<{ readings: SensorReading[] }> = ({ r
       action={readings.length > 0 ? (
         <button
           onClick={exportCsv}
-          className="text-[10px] font-mono bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded px-2.5 py-1 font-bold"
+          data-tooltip="Download CSV"
+          className="text-[10px] font-mono skeuo-btn-emerald btn-anim-swap rounded px-2.5 py-1 font-bold"
         >
-          Export CSV
+          <span className="btn-swap-viewport">
+            <span className="btn-swap-text">Export CSV</span>
+            <span className="btn-swap-icon" aria-hidden="true">
+              <Download className="w-3.5 h-3.5" />
+            </span>
+          </span>
         </button>
       ) : null}
     >
@@ -152,10 +159,10 @@ export const GoogleSheetsPanel: React.FC<{ telemetry: HardwareTelemetry[] }> = (
   };
 
   return (
-    <section className="bg-white border border-slate-200 rounded-xl p-4 space-y-3">
+    <section className="glass-surface rounded-xl p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-black text-slate-800">Google Sheets Sync (Apps Script Webhook)</h3>
+          <h3 className="text-sm font-bold text-slate-800">Google Sheets Sync (Apps Script Webhook)</h3>
           <p className="text-[10px] font-mono text-slate-400 mt-0.5">
             Paste your deployed google_sheets/AppsScript.gs Web App URL to log sensor readings, alerts, RFID & meds directly to Google Sheets.
           </p>
@@ -168,20 +175,28 @@ export const GoogleSheetsPanel: React.FC<{ telemetry: HardwareTelemetry[] }> = (
           value={urlInput}
           onChange={(e) => setUrlInput(e.target.value)}
           placeholder="https://script.google.com/macros/s/.../exec"
-          className="flex-1 min-w-[260px] text-xs font-mono px-3 py-2 border border-slate-200 rounded-lg bg-slate-50 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+          className="flex-1 min-w-[260px] text-xs font-mono px-3 py-2 skeuo-input rounded-lg focus:outline-none"
         />
         <button
           onClick={handleSave}
-          className="text-xs font-bold px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-900 text-white"
+          className="text-xs font-semibold px-3 py-2 rounded-lg skeuo-btn-primary btn-anim-skew-light"
         >
           Save URL
         </button>
         <button
           onClick={handleTestSync}
           disabled={!urlInput.trim()}
-          className="text-xs font-bold px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white"
+          className="text-xs font-semibold px-3.5 py-2 rounded-lg skeuo-btn-emerald btn-anim-orbit btn-orbit-emerald flex items-center gap-1.5 disabled:opacity-50"
         >
-          Push Snapshot Now
+          <span className="btn-orbit-rim" aria-hidden="true" />
+          <Send className="w-3.5 h-3.5 btn-orbit-icon" />
+          <span className="btn-wave-label">
+            {'Push Snapshot Now'.split('').map((ch, idx) => (
+              <span key={idx} style={{ '--i': idx } as React.CSSProperties}>
+                {ch === ' ' ? '\u00A0' : ch}
+              </span>
+            ))}
+          </span>
         </button>
       </div>
       {statusMsg && <p className="text-[11px] font-mono text-emerald-700">{statusMsg}</p>}
@@ -220,9 +235,15 @@ export const MedicineLogsPanel: React.FC<{ logs: MedicineLog[] }> = ({ logs }) =
       action={logs.length > 0 ? (
         <button
           onClick={exportCsv}
-          className="text-[10px] font-mono bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded px-2.5 py-1 font-bold"
+          data-tooltip="Download CSV"
+          className="text-[10px] font-mono skeuo-btn-emerald btn-anim-swap rounded px-2.5 py-1 font-bold"
         >
-          Export CSV
+          <span className="btn-swap-viewport">
+            <span className="btn-swap-text">Export CSV</span>
+            <span className="btn-swap-icon" aria-hidden="true">
+              <Download className="w-3.5 h-3.5" />
+            </span>
+          </span>
         </button>
       ) : null}
     >

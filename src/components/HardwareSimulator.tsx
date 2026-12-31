@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { Radio, Wifi, Zap, User, AlertOctagon, RefreshCcw } from 'lucide-react';
-import { Bed, StaffLog, EmergencyAlert } from '../types';
+import { AlertOctagon, Cpu, RefreshCcw, User, Wifi } from 'lucide-react';
+import { Bed } from '../types';
 
 interface HardwareSimulatorProps {
   beds: Bed[];
@@ -21,7 +21,7 @@ export const HardwareSimulator: React.FC<HardwareSimulatorProps> = ({
   isIntermittentWifi,
   onAppendSystemLog,
 }) => {
-  const [selectedBedId, setSelectedBedId] = useState(beds.find(b => b.patientId)?.id || '1');
+  const [selectedBedId, setSelectedBedId] = useState(beds.find((b) => b.patientId)?.id || '1');
   const [selectedStaff, setSelectedStaff] = useState('Nurse Rahul K.');
   const [activity, setActivity] = useState('Meds Administered');
 
@@ -30,7 +30,7 @@ export const HardwareSimulator: React.FC<HardwareSimulatorProps> = ({
     'Dr. Meena S.',
     'Nurse Rahul K.',
     'Nurse Sunita P.',
-    'Technician Alex G.'
+    'Technician Alex G.',
   ];
 
   const activityOptions = [
@@ -38,155 +38,159 @@ export const HardwareSimulator: React.FC<HardwareSimulatorProps> = ({
     'RFID Check-in',
     'Vitals Inspection',
     'Attending Round',
-    'SOS Response Reset'
+    'SOS Response Reset',
   ];
 
-  const occupiedBeds = beds.filter(b => b.patientId);
-
   return (
-    <div className="bg-slate-900 border border-slate-700 rounded-lg p-4 flex flex-col space-y-3 shrink-0" id="hardware-simulator-card">
-      <div className="text-xs font-bold text-white flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          <Zap className="w-3.5 h-3.5 text-blue-400 animate-pulse" />
-          <span>MCU & SENSOR SIMULATOR BOARD</span>
+    <div className="glass-surface rounded-xl p-4 flex flex-col gap-3 shrink-0" id="hardware-simulator-card">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-xs font-semibold text-slate-800">
+          <div className="w-7 h-7 rounded-lg skeuo-socket bg-teal-50 flex items-center justify-center">
+            <Cpu className="w-3.5 h-3.5 text-teal-600" />
+          </div>
+          <span>Bedside Hardware Test Bench</span>
         </div>
-        <span className="text-[10px] text-blue-400 font-mono italic">ESP32-S3 WROOM</span>
+        <span className="text-[11px] text-slate-400 font-mono">ESP32 Simulation Tools</span>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
-        {/* Sim 1: Generate SOS Alert */}
-        <div className="bg-slate-800 rounded p-3 border border-slate-700/60 flex flex-col justify-between">
-          <div>
-            <span className="text-[9px] text-slate-400 uppercase font-bold tracking-widest block mb-2">Simulate Patient SOS button</span>
-            <div className="space-y-1.5">
-              <label className="text-[9px] text-slate-500 block">Select Bed Node:</label>
-              <select
-                value={selectedBedId}
-                onChange={(e) => setSelectedBedId(e.target.value)}
-                className="w-full text-[11px] bg-slate-900 border border-slate-700 text-white rounded p-1 outline-none font-mono"
-              >
-                {beds.map(b => (
-                  <option key={b.id} value={b.id}>
-                    {b.label} {b.patientId ? '(Occupied)' : '(Vacant)'}
-                  </option>
-                ))}
-              </select>
-            </div>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {/* Sim 1: SOS Alert */}
+        <div className="skeuo-well rounded-xl p-3 flex flex-col justify-between gap-2.5">
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-semibold text-slate-700 block">Patient Touch SOS</span>
+            <select
+              value={selectedBedId}
+              onChange={(e) => setSelectedBedId(e.target.value)}
+              className="w-full text-xs skeuo-input text-slate-700 rounded-md px-2 py-1.5 outline-none"
+            >
+              {beds.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {b.label} {b.patientId ? '(Occupied)' : '(Vacant)'}
+                </option>
+              ))}
+            </select>
           </div>
           <button
             type="button"
             onClick={() => {
               onTriggerSOS(selectedBedId);
-              const b = beds.find(x => x.id === selectedBedId);
-              onAppendSystemLog(`[ESP32] Pressed physical SOS tact touch button at Node BED ${b?.label}`);
+              const b = beds.find((x) => x.id === selectedBedId);
+              onAppendSystemLog(`[ESP32] Pressed physical SOS touch button at ${b?.label}`);
             }}
-            className="mt-3 w-full py-1.5 bg-rose-600 hover:bg-rose-700 active:bg-rose-800 text-white font-bold text-[10px] rounded transition-all shadow flex items-center justify-center gap-1.5 uppercase font-mono"
+            className="w-full py-1.5 skeuo-btn-danger btn-anim-orbit btn-orbit-rose btn-anim-sos-beacon font-medium text-xs rounded-lg flex items-center justify-center gap-1.5"
           >
-            <AlertOctagon className="w-3.5 h-3.5" />
-            Fire SOS Alert Trigger
+            <span className="btn-orbit-rim" aria-hidden="true" />
+            <AlertOctagon className="w-3.5 h-3.5 btn-orbit-icon" />
+            <span className="btn-wave-label">
+              {'Trigger SOS Alert'.split('').map((ch, idx) => (
+                <span key={idx} style={{ '--i': idx } as React.CSSProperties}>
+                  {ch === ' ' ? '\u00A0' : ch}
+                </span>
+              ))}
+            </span>
           </button>
         </div>
 
-        {/* Sim 2: Simulate RFID Swipes */}
-        <div className="bg-slate-800 rounded p-3 border border-slate-700/60 flex flex-col justify-between col-span-1">
-          <div>
-            <span className="text-[9px] text-slate-400 uppercase font-bold tracking-widest block mb-2">Simulate Access Badge RFID tag</span>
-            <div className="grid grid-cols-2 gap-1 px-0.5">
-              <div>
-                <label className="text-[8px] text-slate-500 block">Staff Name:</label>
-                <select
-                  value={selectedStaff}
-                  onChange={(e) => setSelectedStaff(e.target.value)}
-                  className="w-full text-[9px] bg-slate-900 border border-slate-700 text-white rounded p-1 outline-none"
-                >
-                  {staffOptions.map(s => (
-                    <option key={s} value={s}>{s.split(' ').slice(-2).join(' ')}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="text-[8px] text-slate-500 block">Action Location:</label>
-                <select
-                  value={selectedBedId}
-                  onChange={(e) => setSelectedBedId(e.target.value)}
-                  className="w-full text-[9px] bg-slate-900 border border-slate-700 text-white rounded p-1 outline-none font-mono"
-                >
-                  {beds.map(b => (
-                    <option key={b.id} value={b.id}>{b.label}</option>
-                  ))}
-                </select>
-              </div>
-            </div>
-            <div className="mt-1 block">
-              <label className="text-[8px] text-slate-500 block">Activity Scanned:</label>
+        {/* Sim 2: RFID Swipe */}
+        <div className="skeuo-well rounded-xl p-3 flex flex-col justify-between gap-2.5">
+          <div className="space-y-1.5">
+            <span className="text-[11px] font-semibold text-slate-700 block">Staff RFID Check-In</span>
+            <div className="grid grid-cols-2 gap-1.5">
               <select
-                value={activity}
-                onChange={(e) => setActivity(e.target.value)}
-                className="w-full text-[9px] bg-slate-900 border border-slate-700 text-white rounded py-1 px-1.5 outline-none"
+                value={selectedStaff}
+                onChange={(e) => setSelectedStaff(e.target.value)}
+                className="w-full text-[11px] skeuo-input text-slate-700 rounded-md px-1.5 py-1 outline-none"
               >
-                {activityOptions.map(a => (
-                  <option key={a} value={a}>{a}</option>
+                {staffOptions.map((s) => (
+                  <option key={s} value={s}>
+                    {s.split(' ').slice(-2).join(' ')}
+                  </option>
+                ))}
+              </select>
+              <select
+                value={selectedBedId}
+                onChange={(e) => setSelectedBedId(e.target.value)}
+                className="w-full text-[11px] skeuo-input text-slate-700 rounded-md px-1.5 py-1 outline-none"
+              >
+                {beds.map((b) => (
+                  <option key={b.id} value={b.id}>
+                    {b.label}
+                  </option>
                 ))}
               </select>
             </div>
+            <select
+              value={activity}
+              onChange={(e) => setActivity(e.target.value)}
+              className="w-full text-[11px] skeuo-input text-slate-700 rounded-md px-2 py-1 outline-none"
+            >
+              {activityOptions.map((a) => (
+                <option key={a} value={a}>
+                  {a}
+                </option>
+              ))}
+            </select>
           </div>
           <button
             type="button"
             onClick={() => {
               onRFIDSwipe(selectedStaff, activity, selectedBedId);
-              const b = beds.find(x => x.id === selectedBedId);
-              onAppendSystemLog(`[RFID-MFRC522] Scanned UID at Bed ${b?.label} by ${selectedStaff}`);
+              const b = beds.find((x) => x.id === selectedBedId);
+              onAppendSystemLog(`[RFID-MFRC522] Scanned badge at ${b?.label} by ${selectedStaff}`);
             }}
-            className="mt-2.5 w-full py-1.5 bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-bold text-[10px] rounded transition-all shadow flex items-center justify-center gap-1.5 uppercase font-mono"
+            className="w-full py-1.5 skeuo-btn-primary btn-anim-orbit font-medium text-xs rounded-lg flex items-center justify-center gap-1.5"
           >
-            <User className="w-3.5 h-3.5" />
-            SWIPE RFID Access Card
+            <span className="btn-orbit-rim" aria-hidden="true" />
+            <User className="w-3.5 h-3.5 btn-orbit-icon" />
+            <span>Log RFID Scan</span>
           </button>
         </div>
 
-        {/* Sim 3: Vary patient vitals manually (Sway) */}
-        <div className="bg-slate-800 rounded p-3 border border-slate-700/60 flex flex-col justify-between">
+        {/* Sim 3: Vitals Sway */}
+        <div className="skeuo-well rounded-xl p-3 flex flex-col justify-between gap-2.5">
           <div>
-            <span className="text-[9px] text-slate-400 uppercase font-bold tracking-widest block mb-2">Simulate real-time sensory drifts</span>
-            <p className="text-[10px] text-slate-400 leading-snug">
-              Instructs the mock sensors of all occupied beds to slightly sway upwards or downwards (adjusting BPM, oxygen percentages, and body temperatures).
+            <span className="text-[11px] font-semibold text-slate-700 block mb-1">Sensor Drift Check</span>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Dispatches one manual vitals variation cycle across simulated beds (live ESP32 beds remain unaffected).
             </p>
           </div>
           <button
             type="button"
             onClick={() => {
               onVitalsSway();
-              onAppendSystemLog(`[SENSOR] Poll: Dispatched global analog signal drift update to node mesh`);
+              onAppendSystemLog(`[SENSOR] Poll: Dispatched analog drift update to simulated beds`);
             }}
-            className="mt-3 w-full py-1.5 bg-emerald-600 hover:bg-emerald-700 active:bg-emerald-800 text-white font-bold text-[10px] rounded transition-all shadow flex items-center justify-center gap-1.5 uppercase font-mono"
+            className="w-full py-1.5 skeuo-btn btn-anim-skew group text-slate-700 font-medium text-xs rounded-lg flex items-center justify-center gap-1.5"
           >
-            <RefreshCcw className="w-3.5 h-3.5" />
-            Fluctuate physiological sensors
+            <RefreshCcw className="w-3.5 h-3.5 group-hover:rotate-180 transition-transform duration-500" />
+            <span>Update Demo Vitals</span>
           </button>
         </div>
 
-        {/* Sim 4: WiFi Signal / Network noise */}
-        <div className="bg-slate-800 rounded p-3 border border-slate-700/60 flex flex-col justify-between">
+        {/* Sim 4: WiFi Signal */}
+        <div className="skeuo-well rounded-xl p-3 flex flex-col justify-between gap-2.5">
           <div>
-            <span className="text-[9px] text-slate-400 uppercase font-bold tracking-widest block mb-2">Network Signal interference</span>
-            <p className="text-[10px] text-slate-400 leading-snug">
-              Generates physical wave packet loss, shifting wireless signal RSSI levels from normal -64dBm to -89dBm (Intermittent Mode).
+            <span className="text-[11px] font-semibold text-slate-700 block mb-1">Network Interference</span>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Simulates weak ward Wi-Fi signal attenuation (-64 dBm to -89 dBm) to test health warnings.
             </p>
           </div>
           <button
             type="button"
             onClick={() => {
               onToggleSignalInterference();
-              onAppendSystemLog(`[WIFI] Signal attenuation changed to ${isIntermittentWifi ? 'Standard Core' : 'Degraded Noise High Interference'}`);
+              onAppendSystemLog(
+                `[WIFI] Signal profile switched to ${isIntermittentWifi ? 'Normal' : 'Degraded Interference'}`
+              );
             }}
-            className={`mt-3 w-full py-1.5 font-bold text-[10px] rounded transition-all shadow flex items-center justify-center gap-1.5 uppercase font-mono ${
+            className={`w-full py-1.5 font-medium text-xs rounded-lg flex items-center justify-center gap-1.5 btn-anim-jello ${
               isIntermittentWifi
-                ? 'bg-amber-600 hover:bg-amber-700 text-white'
-                : 'bg-slate-700 hover:bg-slate-600 text-slate-300'
+                ? 'skeuo-btn-danger'
+                : 'skeuo-btn text-slate-700'
             }`}
           >
             <Wifi className="w-3.5 h-3.5" />
-            {isIntermittentWifi ? 'RESTORE COU STANDARD' : 'INJECT SIGNAL DEGRADATION'}
+            {isIntermittentWifi ? 'Restore Wi-Fi' : 'Simulate Weak Signal'}
           </button>
         </div>
       </div>

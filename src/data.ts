@@ -32,12 +32,30 @@ export const initialPatients: Patient[] = [
     ],
     weightKg: 58, // cachexia typical
     admittedAt: '2026-06-18 09:30 AM',
+    address: '42 Shivaji Nagar, Pune, MH 411005',
+    emergencyContactName: 'Sunita Deshmukh (Spouse)',
+    emergencyContactPhone: '+91 98201 44120',
+    familyPin: '1234',
     notes: 'Severe neoplastic chest pain and dyspnea. Watch for respiratory panic. Morphine PCA pump active. Supplemental oxygen 2L/min via low-profile cannula.',
     medications: [
       { name: 'Morphine Sulfate Injection (Titrated)', dosage: '5.0mg IV', schedule: 'Continuous Infusion + PCA bolus (14:00)', status: 'pending' },
       { name: 'Fentanyl Transdermal Patch', dosage: '75mcg/hr', schedule: 'Every 72 Hrs (Applied 08:00)', status: 'given', administeredAt: '08:00 AM' },
       { name: 'Midazolam (Terminal Anxiety)', dosage: '2.5mg Subcutaneous', schedule: 'As Needed (Every 4h)', status: 'pending' },
     ],
+    billing: {
+      totalBilled: 24500,
+      amountPaid: 15000,
+      insuranceProvider: 'Star Health Care',
+      items: [
+        { id: 'bi-1', description: 'ICU / Palliative Bed Charges (3 Days)', category: 'Bed & Nursing', amount: 12000, addedAt: '2026-06-18' },
+        { id: 'bi-2', description: 'Morphine PCA & Fentanyl Regimen', category: 'Medication', amount: 7500, addedAt: '2026-06-19' },
+        { id: 'bi-3', description: 'Continuous Telemetry & Oxygen Support', category: 'Diagnostics', amount: 5000, addedAt: '2026-06-20' },
+      ],
+      payments: [
+        { id: 'pay-1', amount: 10000, method: 'UPI', reference: 'UPI-882410', paidAt: '2026-06-18 10:15 AM', recordedBy: 'Admin Desk' },
+        { id: 'pay-2', amount: 5000, method: 'Card', reference: 'POS-4419', paidAt: '2026-06-19 04:20 PM', recordedBy: 'Admin Desk' },
+      ],
+    },
   },
   {
     id: 'p3',
@@ -55,11 +73,26 @@ export const initialPatients: Patient[] = [
     ],
     weightKg: 51,
     admittedAt: '2026-06-19 02:45 PM',
+    address: '18 Indiranagar 2nd Stage, Bengaluru, KA 560038',
+    emergencyContactName: 'Vikram Sharma (Brother)',
+    emergencyContactPhone: '+91 98450 22914',
+    familyPin: '1234',
     notes: 'Bone metastases in hips/femur. Pain controlled. Patient requests low illumination levels and side rail support.',
     medications: [
       { name: 'Dexamethasone Sodium Phosphate', dosage: '4mg IV', schedule: 'Once Daily (12:00)', status: 'given', administeredAt: '12:15 PM' },
       { name: 'Zoledronic Acid (Fosamax support)', dosage: '4mg IV', schedule: 'Monthly infusion', status: 'given', administeredAt: '01:30 PM' },
     ],
+    billing: {
+      totalBilled: 16800,
+      amountPaid: 16800,
+      items: [
+        { id: 'bi-31', description: 'Ward Bed & Nursing Care (2 Days)', category: 'Bed & Nursing', amount: 8000, addedAt: '2026-06-19' },
+        { id: 'bi-32', description: 'IV Infusion & Bone Support Meds', category: 'Medication', amount: 8800, addedAt: '2026-06-19' },
+      ],
+      payments: [
+        { id: 'pay-31', amount: 16800, method: 'UPI', reference: 'UPI-552103', paidAt: '2026-06-19 03:10 PM', recordedBy: 'Admin Desk' },
+      ],
+    },
   },
   {
     id: 'p4',
@@ -77,11 +110,26 @@ export const initialPatients: Patient[] = [
     ],
     weightKg: 60,
     admittedAt: '2026-06-19 11:00 AM',
+    address: '7B Sector 14, Gurugram, HR 122001',
+    emergencyContactName: 'Meera Johnston (Mother)',
+    emergencyContactPhone: '+91 98112 77031',
+    familyPin: '1234',
     notes: 'Severe chemotherapy-induced nausea/emesis refractory to simple meds. Managed on continuous subcutaneous pump infusion.',
     medications: [
       { name: 'Haloperidol Subcutaneous (Antiemetic)', dosage: '1.5mg', schedule: 'Every 8h', status: 'given', administeredAt: '02:00 PM' },
       { name: 'Metoclopramide HCl', dosage: '10mg Oral', schedule: 'Thrice Daily', status: 'given', administeredAt: '08:15 AM' },
     ],
+    billing: {
+      totalBilled: 14200,
+      amountPaid: 10000,
+      items: [
+        { id: 'bi-41', description: 'Ward Room & Pump Supervision', category: 'Bed & Nursing', amount: 9000, addedAt: '2026-06-19' },
+        { id: 'bi-42', description: 'Antiemetic Infusion Kit', category: 'Medication', amount: 5200, addedAt: '2026-06-19' },
+      ],
+      payments: [
+        { id: 'pay-41', amount: 10000, method: 'Cash', paidAt: '2026-06-19 11:45 AM', recordedBy: 'Admin Desk' },
+      ],
+    },
   },
   {
     id: 'p6',
@@ -99,11 +147,27 @@ export const initialPatients: Patient[] = [
     ],
     weightKg: 46,
     admittedAt: '2026-06-17 04:00 PM',
+    address: '214 Panampilly Nagar, Kochi, KL 682036',
+    emergencyContactName: 'Arjun Nair (Son)',
+    emergencyContactPhone: '+91 94471 55392',
+    familyPin: '1234',
     notes: 'Underwent celiac plexus block previously. Experiencing breakthrough pancreatic pain. Infusion rate calibrated.',
     medications: [
       { name: 'Gabapentin (Neuropathic relief)', dosage: '300mg', schedule: 'Thrice Daily', status: 'given', administeredAt: '08:00 AM' },
       { name: 'Breakthrough Liquid Morphine', dosage: '5mg Oral', schedule: 'Prn breakthrough pain', status: 'pending' },
     ],
+    billing: {
+      totalBilled: 28900,
+      amountPaid: 20000,
+      insuranceProvider: 'HDFC Ergo Health',
+      items: [
+        { id: 'bi-61', description: 'Wing A Care Bed (4 Days)', category: 'Bed & Nursing', amount: 16000, addedAt: '2026-06-17' },
+        { id: 'bi-62', description: 'Neuropathic Analgesia Protocol', category: 'Medication', amount: 12900, addedAt: '2026-06-18' },
+      ],
+      payments: [
+        { id: 'pay-61', amount: 20000, method: 'Insurance', reference: 'CLM-99104', paidAt: '2026-06-18 01:00 PM', recordedBy: 'Admin Desk' },
+      ],
+    },
   },
   {
     id: 'p7',
@@ -121,10 +185,26 @@ export const initialPatients: Patient[] = [
     ],
     weightKg: 65,
     admittedAt: '2026-06-15 11:20 AM',
+    address: '88 Satellite Road, Ahmedabad, GJ 380015',
+    emergencyContactName: 'Kiran Patel (Daughter)',
+    emergencyContactPhone: '+91 98250 11890',
+    familyPin: '1234',
     notes: 'Terminal agitation and intracranial pressure management. Focus entirely on comfort, hydration, and mouth hygiene.',
     medications: [
       { name: 'Levetiracetam (Antiseizure liquid)', dosage: '500mg IV', schedule: 'Every 12h', status: 'given', administeredAt: '01:10 PM' },
     ],
+    billing: {
+      totalBilled: 32000,
+      amountPaid: 25000,
+      items: [
+        { id: 'bi-71', description: 'Wing B Comfort Suite (6 Days)', category: 'Bed & Nursing', amount: 24000, addedAt: '2026-06-15' },
+        { id: 'bi-72', description: 'IV Support & Antiseizure Care', category: 'Medication', amount: 8000, addedAt: '2026-06-16' },
+      ],
+      payments: [
+        { id: 'pay-71', amount: 15000, method: 'UPI', reference: 'UPI-301190', paidAt: '2026-06-15 12:30 PM', recordedBy: 'Admin Desk' },
+        { id: 'pay-72', amount: 10000, method: 'Cash', paidAt: '2026-06-18 05:00 PM', recordedBy: 'Admin Desk' },
+      ],
+    },
   },
   {
     id: 'p10',
@@ -142,10 +222,25 @@ export const initialPatients: Patient[] = [
     ],
     weightKg: 49,
     admittedAt: '2026-06-20 08:15 AM',
+    address: '12 Jubilee Hills Rd 4, Hyderabad, TS 500033',
+    emergencyContactName: 'Zaid Al-Ahmadi (Husband)',
+    emergencyContactPhone: '+91 99890 66210',
+    familyPin: '1234',
     notes: 'Post-therapeutic paracentesis draining 3.5L abdominal fluid. Monitoring bed weight, pressure relief, and fluid output.',
     medications: [
       { name: 'Ondansetron (Antiemetic)', dosage: '4mg ODT', schedule: 'As Needed', status: 'given', administeredAt: '09:00 AM' },
     ],
+    billing: {
+      totalBilled: 19500,
+      amountPaid: 12000,
+      items: [
+        { id: 'bi-101', description: 'Paracentesis Procedure & Monitoring', category: 'Procedure', amount: 11500, addedAt: '2026-06-20' },
+        { id: 'bi-102', description: 'Wing B Bed & Nursing (2 Days)', category: 'Bed & Nursing', amount: 8000, addedAt: '2026-06-20' },
+      ],
+      payments: [
+        { id: 'pay-101', amount: 12000, method: 'Card', reference: 'POS-9102', paidAt: '2026-06-20 09:30 AM', recordedBy: 'Admin Desk' },
+      ],
+    },
   }
 ];
 

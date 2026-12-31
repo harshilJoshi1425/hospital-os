@@ -15,6 +15,7 @@ import {
   DocumentData,
 } from 'firebase/firestore';
 import { db, isFirebaseConfigured } from '../firebase/config';
+import { initialPatients } from '../data';
 import { HardwareTelemetry, Patient, EmergencyAlert, Bed, ESPNode, StaffProfile, StaffLog, MedicineLog, SensorReading } from '../types';
 import { normBed, normDevice, normStaffProfile, normStaffLog, normMedicineLog, normSensorReading } from '../normalizers';
 
@@ -163,16 +164,37 @@ export const firebaseService = {
           const patients = snapshot.docs.map(doc => {
             const data = doc.data() as DocumentData;
             const vitals = data.vitals ?? {};
+            const seedFallback = initialPatients.find((p) => p.id === doc.id);
+            const rawBilling = data.billing;
+            const billing = rawBilling && typeof rawBilling === 'object'
+              ? {
+                  totalBilled: typeof rawBilling.totalBilled === 'number' ? rawBilling.totalBilled : 0,
+                  amountPaid: typeof rawBilling.amountPaid === 'number' ? rawBilling.amountPaid : 0,
+                  insuranceProvider: typeof rawBilling.insuranceProvider === 'string' ? rawBilling.insuranceProvider : undefined,
+                  items: Array.isArray(rawBilling.items) ? rawBilling.items : [],
+                  payments: Array.isArray(rawBilling.payments) ? rawBilling.payments : [],
+                }
+              : seedFallback?.billing ?? {
+                  totalBilled: 5000,
+                  amountPaid: 0,
+                  items: [{ id: `init-${doc.id}`, description: 'Admission & Bed Setup', category: 'Bed & Nursing' as const, amount: 5000, addedAt: new Date().toISOString().slice(0, 10) }],
+                  payments: [],
+                };
 
             return {
               id: doc.id,
               ...data,
               bedId: typeof data.bedId === 'string' ? data.bedId : '',
               admittedAt: typeof data.admittedAt === 'string' ? data.admittedAt : 'Not recorded',
+              address: typeof data.address === 'string' ? data.address : seedFallback?.address ?? '',
+              emergencyContactName: typeof data.emergencyContactName === 'string' ? data.emergencyContactName : seedFallback?.emergencyContactName ?? '',
+              emergencyContactPhone: typeof data.emergencyContactPhone === 'string' ? data.emergencyContactPhone : seedFallback?.emergencyContactPhone ?? '',
+              familyPin: typeof data.familyPin === 'string' && data.familyPin ? data.familyPin : seedFallback?.familyPin ?? '1234',
               notes: typeof data.notes === 'string' ? data.notes : '',
               weightKg: typeof data.weightKg === 'number' ? data.weightKg : 0,
               medications: Array.isArray(data.medications) ? data.medications : [],
               vitalsHistory: Array.isArray(data.vitalsHistory) ? data.vitalsHistory : [],
+              billing,
               vitals: {
                 heartRate: typeof vitals.heartRate === 'number' ? vitals.heartRate : 0,
                 spo2: typeof vitals.spo2 === 'number' ? vitals.spo2 : 0,

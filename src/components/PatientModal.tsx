@@ -39,6 +39,13 @@ export const PatientModal: React.FC<PatientModalProps> = ({
   const [admitGender, setAdmitGender] = useState('Male');
   const [admitCondition, setAdmitCondition] = useState('');
   const [admitWeightKg, setAdmitWeightKg] = useState<number>(65);
+  const [admitAddress, setAdmitAddress] = useState('');
+  const [admitContactName, setAdmitContactName] = useState('');
+  const [admitContactPhone, setAdmitContactPhone] = useState('');
+  const [admitFamilyPin, setAdmitFamilyPin] = useState('1234');
+  const [admitInitialCharge, setAdmitInitialCharge] = useState<number>(5000);
+  const [admitAdvancePaid, setAdmitAdvancePaid] = useState<number>(2000);
+  const [admitPayMethod, setAdmitPayMethod] = useState<'UPI' | 'Cash' | 'Card' | 'Insurance'>('UPI');
 
   // Filter RFID Staff Logs for this specific bed label or patient
   const bedStaffLogs = useMemo(() => {
@@ -80,14 +87,34 @@ export const PatientModal: React.FC<PatientModalProps> = ({
     e.preventDefault();
     if (!admitName.trim() || !admitCondition.trim()) return;
 
+    const today = new Date().toISOString().slice(0, 10);
+    const nowDisplay = new Date().toLocaleString();
+    const initialCharge = Math.max(0, Number(admitInitialCharge) || 0);
+    const advancePaid = Math.max(0, Number(admitAdvancePaid) || 0);
+
     onAdmit(bed.id, {
       name: admitName.trim(),
       age: Number(admitAge),
       gender: admitGender,
       condition: admitCondition.trim(),
       weightKg: Number(admitWeightKg),
+      admittedAt: nowDisplay,
+      address: admitAddress.trim() || 'Address pending at reception',
+      emergencyContactName: admitContactName.trim() || 'Family Guardian',
+      emergencyContactPhone: admitContactPhone.trim() || 'Not provided',
+      familyPin: admitFamilyPin.trim() || '1234',
       notes: notes.trim() || 'Bed assigned. Initial check completed.',
-      medications: rxList
+      medications: rxList,
+      billing: {
+        totalBilled: initialCharge,
+        amountPaid: advancePaid,
+        items: initialCharge > 0
+          ? [{ id: `bi-${Date.now()}`, description: `Admission & Bed Setup (${bed.label})`, category: 'Bed & Nursing', amount: initialCharge, addedAt: today }]
+          : [],
+        payments: advancePaid > 0
+          ? [{ id: `pay-${Date.now()}`, amount: advancePaid, method: admitPayMethod, paidAt: nowDisplay, recordedBy: 'Reception / Admin' }]
+          : [],
+      },
     });
   };
 
@@ -99,45 +126,47 @@ export const PatientModal: React.FC<PatientModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
+    <div className="fixed inset-0 bg-teal-950/20 backdrop-blur-md flex items-center justify-center z-50 p-4 animate-in fade-in duration-200">
       <div 
-        className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden" 
+        className="glass-surface rounded-2xl w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden" 
         onClick={(e) => e.stopPropagation()}
         id="bedside-modal"
       >
         {/* Modal Status Header bar */}
-        <div className={`p-4 flex justify-between items-center text-white select-none ${
-          bed.status === 'alert' 
-            ? 'bg-rose-600' 
-            : bed.status === 'routine' 
-            ? 'bg-blue-600' 
-            : bed.status === 'stable' 
-            ? 'bg-emerald-600' 
-            : 'bg-slate-700'
-        }`}>
+        <div className="px-5 py-3.5 flex justify-between items-center bg-gradient-to-r from-[#0f766e] via-[#0d9488] to-[#0284c7] text-white select-none">
           <div className="flex items-center gap-3">
-            <span className="font-mono bg-white/20 px-2 py-0.5 rounded font-bold text-xs shrink-0">
-              {bed.ward.toUpperCase()} - {bed.label}
+            <span className="font-mono bg-white/15 px-2.5 py-0.5 rounded font-semibold text-xs shrink-0">
+              {bed.ward} · {bed.label}
             </span>
             <div className="flex flex-col">
-              <h2 className="text-sm font-bold tracking-tight uppercase">
-                {patient ? `Bedside Terminal: ${patient.name}` : `Assign Bed: Vacant Status`}
+              <h2 className="text-sm font-bold tracking-tight">
+                {patient ? `Bedside Chart: ${patient.name}` : `Admit Patient to ${bed.label}`}
               </h2>
-              <span className="text-[10px] text-white/80 font-mono -mt-0.5">
-                Bed Status Code: {bed.status.toUpperCase()}
-              </span>
             </div>
           </div>
-          <button 
-            onClick={onClose}
-            className="p-1 hover:bg-white/10 rounded transition-colors text-white"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            <span
+              className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full ${
+                bed.status === 'alert'
+                  ? 'bg-rose-500 text-white'
+                  : bed.status === 'vacant'
+                    ? 'bg-white/15 text-slate-200'
+                    : 'bg-emerald-500/20 text-emerald-200'
+              }`}
+            >
+              {bed.status.toUpperCase()}
+            </span>
+            <button
+              onClick={onClose}
+              className="p-1.5 hover:bg-white/10 rounded-lg btn-anim-icon-pop hover:rotate-90 text-white"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Content Body */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-slate-50/50">
+        <div className="flex-1 overflow-y-auto p-5 space-y-4 bg-white/40">
           
           {patient ? (
             /* ---- OCCUPIED COU BED DETAILS ---- */
@@ -165,6 +194,25 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                       <span className="text-[9px] text-slate-400 uppercase font-mono block">Intake Registration Check-In</span>
                       <span className="text-slate-600">{patient.admittedAt}</span>
                     </div>
+                    {patient.address && (
+                      <div>
+                        <span className="text-[9px] text-slate-400 uppercase font-mono block">Residential Address</span>
+                        <span className="text-slate-600">{patient.address}</span>
+                      </div>
+                    )}
+                    {patient.emergencyContactName && (
+                      <div>
+                        <span className="text-[9px] text-slate-400 uppercase font-mono block">Emergency Contact</span>
+                        <span className="text-slate-700 font-semibold">{patient.emergencyContactName}</span>
+                        {patient.emergencyContactPhone && (
+                          <span className="block text-[10px] font-mono text-slate-500">{patient.emergencyContactPhone}</span>
+                        )}
+                      </div>
+                    )}
+                    <div className="pt-1 border-t border-slate-100 flex items-center justify-between text-[10px] font-mono">
+                      <span className="text-slate-400">FAMILY LOGIN</span>
+                      <span className="bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded font-bold">{bed.label} · PIN {patient.familyPin || '1234'}</span>
+                    </div>
                   </div>
                 </div>
 
@@ -182,7 +230,7 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                   />
                   <button
                     onClick={handleSaveNotes}
-                    className="w-full py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded text-xs font-bold transition-all"
+                    className="w-full py-1.5 skeuo-btn-primary btn-anim-skew-light rounded text-xs font-bold"
                   >
                     Commit Notes to Record
                   </button>
@@ -196,7 +244,7 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                         onDischarge(patient.id, bed.id);
                       }
                     }}
-                    className="w-full py-2 bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 rounded-lg text-xs font-bold transition-all flex items-center justify-center gap-2"
+                    className="w-full py-2 skeuo-btn btn-anim-skew-rose text-rose-700 rounded-lg text-xs font-bold flex items-center justify-center gap-2"
                   >
                     <LogOut className="w-4 h-4" />
                     Discharge & Register Out Empty Lot
@@ -208,136 +256,138 @@ export const PatientModal: React.FC<PatientModalProps> = ({
               <div className="md:col-span-8 space-y-4">
 
                 {/* Realtime Waveform and vitals status cards */}
-                <div className="bg-slate-950 p-4 rounded-xl border border-slate-800 text-white space-y-4">
-                  <div className="flex justify-between items-center border-b border-slate-800 pb-2">
+                <div className="bg-white p-4 rounded-xl border border-slate-200 text-slate-800 space-y-4">
+                  <div className="flex justify-between items-center border-b border-slate-100 pb-2">
                     <div className="flex items-center gap-2">
-                      <div className="w-2 h-2 rounded-full bg-blue-400 animate-ping"></div>
-                      <span className="text-[10px] text-slate-400 uppercase font-bold font-mono tracking-widest">
-                        Telemetry Waveform (AD8232 Single-Lead ECG Monitor){isHardwareLive ? ' · LIVE ESP32' : ''}
+                      <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                      <span className="text-xs text-slate-700 font-semibold">
+                        Telemetry Waveform (AD8232 Single-Lead ECG){isHardwareLive ? ' · Live ESP32' : ''}
                       </span>
                     </div>
-                    <span className={`text-[9px] font-mono font-bold px-2 py-0.5 rounded border ${
+                    <span className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full border ${
                       patient.vitals.ecgStatus === 'Lead off'
-                        ? 'text-amber-400 bg-amber-950/60 border-amber-900'
+                        ? 'text-amber-700 bg-amber-50 border-amber-200'
                         : patient.vitals.ecgStatus === 'Arrhythmia'
-                        ? 'text-rose-400 bg-rose-950 border-rose-900 animate-pulse'
-                        : 'text-emerald-400 bg-emerald-950 border-emerald-900'
+                        ? 'text-rose-700 bg-rose-50 border-rose-200'
+                        : 'text-emerald-700 bg-emerald-50 border-emerald-200'
                     }`}>
                       {patient.vitals.ecgStatus === 'Lead off' 
-                        ? 'AD8232 LEADS OFF (ATTACH CHEST PADS)' 
+                        ? 'AD8232 Leads Off' 
                         : patient.vitals.ecgStatus === 'Arrhythmia' 
-                        ? 'AD8232 ARRHYTHMIA FLUTTER' 
-                        : 'AD8232 SENSORS SYNCED (NORMAL SINUS)'}
+                        ? 'Arrhythmia Detected' 
+                        : 'Normal Sinus Rhythm'}
                     </span>
                   </div>
 
-                  {/* Animation Oscilloscope screen */}
-                  <div className="bg-slate-900 border border-slate-800 rounded-lg p-2 overflow-hidden h-20 flex items-center relative">
+                  {/* Clinical ECG Strip */}
+                  <div className="h-28 w-full flex items-center relative">
                     <LiveEcgMonitor 
-                      color={patient.vitals.ecgStatus === 'Lead off' ? '#ef4444' : (patient.vitals.ecgStatus === 'Arrhythmia' || bed.status === 'alert' ? '#f43f5e' : '#10b981')} 
+                      theme="clinical"
+                      color={patient.vitals.ecgStatus === 'Lead off' ? '#dc2626' : (patient.vitals.ecgStatus === 'Arrhythmia' || bed.status === 'alert' ? '#e11d48' : '#0d9488')} 
                       speed={patient.vitals.ecgStatus === 'Arrhythmia' || bed.status === 'alert' ? 7 : 4}
                       amplitude={patient.vitals.ecgStatus === 'Arrhythmia' || bed.status === 'alert' ? 24 : 15}
+                      height={100}
                       isFlat={patient.vitals.ecgStatus === 'Lead off'}
                       samples={isHardwareLive ? hardwareTelemetry?.ecgSamples : undefined}
                     />
                     {patient.vitals.ecgStatus === 'Lead off' && (
-                      <span className="absolute left-1/2 -translate-x-1/2 text-amber-400 font-mono text-[9px] font-bold border border-amber-950/80 bg-amber-950/60 px-2 py-0.5 rounded uppercase">
-                        ECG LEADS OFF
+                      <span className="absolute left-1/2 -translate-x-1/2 text-amber-700 font-mono text-[10px] font-semibold border border-amber-200 bg-amber-50 px-2.5 py-0.5 rounded-full">
+                        ECG Leads Off
                       </span>
                     )}
                   </div>
 
-                  {/* Exact values bento panels */}
-                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                  {/* Clean Sensor Tiles */}
+                  <div className="grid grid-cols-2 lg:grid-cols-5 gap-2.5">
                     
-                    <div className="bg-slate-900 col-span-1 p-2.5 rounded-lg border border-slate-800 flex flex-col justify-between">
+                    <div className="bg-[#FAFBFB] col-span-1 p-2.5 rounded-lg border border-slate-200/80 flex flex-col justify-between">
                       <div className="flex justify-between items-start">
-                        <span className="text-[8px] text-slate-400 uppercase font-black font-mono">Heart Rate</span>
-                        <Heart className={`w-3.5 h-3.5 ${patient.vitals.heartRate > 100 ? 'text-rose-400 animate-pulse' : 'text-slate-500'}`} />
-                      </div>
-                      <div className="mt-1">
-                        <div className="flex items-baseline gap-0.5">
-                          <span className={`text-xl font-black font-mono ${patient.vitals.heartRate > 100 || (patient.vitals.heartRate < 60 && patient.vitals.heartRate > 0) ? 'text-rose-400' : 'text-slate-100'}`}>
-                            {patient.vitals.heartRate > 0 ? patient.vitals.heartRate : '--'}
-                          </span>
-                          <span className="text-[8px] text-slate-500 font-mono">BPM</span>
-                        </div>
-                        <span className="text-[7px] text-teal-400 block font-mono">
-                          {patient.vitals.heartRate > 0 ? 'MAX30102 Pulsox' : 'Place Finger'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-900 col-span-1 p-2.5 rounded-lg border border-slate-800 flex flex-col justify-between">
-                      <div className="flex justify-between items-start">
-                        <span className="text-[8px] text-slate-400 uppercase font-black font-mono">SpO₂ Oxygen</span>
-                        <div className={`w-1.5 h-1.5 rounded-full ${patient.vitals.spo2 > 0 && patient.vitals.spo2 < 93 ? 'bg-rose-500 animate-ping' : 'bg-emerald-500'}`}></div>
-                      </div>
-                      <div className="mt-1">
-                        <div className="flex items-baseline gap-0.5">
-                          <span className={`text-xl font-black font-mono ${patient.vitals.spo2 > 0 && patient.vitals.spo2 < 93 ? 'text-rose-400' : 'text-emerald-400'}`}>
-                            {patient.vitals.spo2 > 0 ? patient.vitals.spo2 : '--'}
-                          </span>
-                          <span className="text-[8px] text-slate-500 font-mono">%</span>
-                        </div>
-                        <span className="text-[7px] text-teal-400 block font-mono">
-                          {patient.vitals.spo2 > 0 ? 'MAX30102 Pulsox' : 'Place Finger'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-900 col-span-1 p-2.5 rounded-lg border border-slate-800 flex flex-col justify-between">
-                      <div className="flex justify-between items-start">
-                        <span className="text-[8px] text-slate-400 uppercase font-black font-mono">Body Temp</span>
-                        <Thermometer className="w-3.5 h-3.5 text-slate-500" />
-                      </div>
-                      <div className="mt-1">
-                        <div className="flex items-baseline gap-0.5">
-                          <span className={`text-xl font-black font-mono ${patient.vitals.temperature > 37.8 ? 'text-orange-400' : 'text-slate-100'}`}>
-                            {patient.vitals.temperature > 0 ? patient.vitals.temperature : '--'}
-                          </span>
-                          <span className="text-[8px] text-slate-500 font-mono">°C</span>
-                        </div>
-                        <span className="text-[7px] text-cyan-400 block font-mono">
-                          {isHardwareLive ? (hardwareTelemetry?.temperatureValid ? 'DS18B20 Live' : 'Probe Waiting') : 'DS18B20 Probe'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-900 col-span-1 p-2.5 rounded-lg border border-slate-800 flex flex-col justify-between">
-                      <div className="flex justify-between items-start">
-                        <span className="text-[8px] text-slate-400 uppercase font-black font-mono">Air Quality</span>
-                        <Radio className="w-3.5 h-3.5 text-slate-500" />
-                      </div>
-                      <div className="mt-1">
-                        <div className="flex items-baseline gap-0.5">
-                          <span className={`text-xl font-black font-mono ${isHardwareLive && hardwareTelemetry?.gasDetected ? 'text-rose-400 animate-pulse' : 'text-emerald-400'}`}>
-                            {patient.vitals.aqi}
-                          </span>
-                          <span className="text-[8px] text-slate-400 font-mono">AQI</span>
-                        </div>
-                        <span className={`text-[7px] block font-mono truncate ${isHardwareLive && hardwareTelemetry?.gasDetected ? 'text-rose-400 font-bold' : 'text-slate-300'}`}>
-                          {isHardwareLive ? (hardwareTelemetry?.gasDetected ? 'MQ2 GAS ALERT!' : 'MQ2 Live: OK') : 'MQ135 Gas: OK'}
-                        </span>
-                      </div>
-                    </div>
-
-                    <div className="bg-slate-900 col-span-2 lg:col-span-1 p-2.5 rounded-lg border border-slate-800 flex flex-col justify-between">
-                      <div className="flex justify-between items-start">
-                        <span className="text-[8px] text-slate-400 uppercase font-black font-mono">Bed Presence</span>
-                        <Activity className="w-3.5 h-3.5 text-slate-500" />
+                        <span className="text-[10px] text-slate-500 font-medium">Heart Rate</span>
+                        <Heart className={`w-3.5 h-3.5 ${patient.vitals.heartRate > 100 ? 'text-rose-500' : 'text-slate-400'}`} />
                       </div>
                       <div className="mt-1">
                         <div className="flex items-baseline gap-1">
-                          <span className="text-sm font-black font-mono text-amber-400">
-                            {isHardwareLive && !hardwareTelemetry?.distanceValid ? 'NO ECHO' : patient.vitals.bedDistance < 50 ? 'PRESENT' : 'ABSENT'}
+                          <span className={`text-lg font-bold font-mono ${patient.vitals.heartRate > 100 || (patient.vitals.heartRate < 60 && patient.vitals.heartRate > 0) ? 'text-rose-600' : 'text-slate-900'}`}>
+                            {patient.vitals.heartRate > 0 ? patient.vitals.heartRate : '--'}
                           </span>
-                          <span className="text-[8px] text-slate-500 font-mono">
+                          <span className="text-[10px] text-slate-400">BPM</span>
+                        </div>
+                        <span className="text-[10px] text-slate-400 block">
+                          {patient.vitals.heartRate > 0 ? 'MAX30102' : 'Place finger'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#FAFBFB] col-span-1 p-2.5 rounded-lg border border-slate-200/80 flex flex-col justify-between">
+                      <div className="flex justify-between items-start">
+                        <span className="text-[10px] text-slate-500 font-medium">SpO₂ Oxygen</span>
+                        <div className={`w-2 h-2 rounded-full ${patient.vitals.spo2 > 0 && patient.vitals.spo2 < 93 ? 'bg-rose-500' : 'bg-emerald-500'}`}></div>
+                      </div>
+                      <div className="mt-1">
+                        <div className="flex items-baseline gap-1">
+                          <span className={`text-lg font-bold font-mono ${patient.vitals.spo2 > 0 && patient.vitals.spo2 < 93 ? 'text-rose-600' : 'text-emerald-700'}`}>
+                            {patient.vitals.spo2 > 0 ? patient.vitals.spo2 : '--'}
+                          </span>
+                          <span className="text-[10px] text-slate-400">%</span>
+                        </div>
+                        <span className="text-[10px] text-slate-400 block">
+                          {patient.vitals.spo2 > 0 ? 'MAX30102' : 'Place finger'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#FAFBFB] col-span-1 p-2.5 rounded-lg border border-slate-200/80 flex flex-col justify-between">
+                      <div className="flex justify-between items-start">
+                        <span className="text-[10px] text-slate-500 font-medium">Body Temp</span>
+                        <Thermometer className="w-3.5 h-3.5 text-slate-400" />
+                      </div>
+                      <div className="mt-1">
+                        <div className="flex items-baseline gap-1">
+                          <span className={`text-lg font-bold font-mono ${patient.vitals.temperature > 37.8 ? 'text-amber-600' : 'text-slate-900'}`}>
+                            {patient.vitals.temperature > 0 ? patient.vitals.temperature : '--'}
+                          </span>
+                          <span className="text-[10px] text-slate-400">°C</span>
+                        </div>
+                        <span className="text-[10px] text-slate-400 block">
+                          {isHardwareLive ? (hardwareTelemetry?.temperatureValid ? 'DS18B20 Live' : 'Probe waiting') : 'DS18B20'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#FAFBFB] col-span-1 p-2.5 rounded-lg border border-slate-200/80 flex flex-col justify-between">
+                      <div className="flex justify-between items-start">
+                        <span className="text-[10px] text-slate-500 font-medium">Air Quality</span>
+                        <Radio className="w-3.5 h-3.5 text-slate-400" />
+                      </div>
+                      <div className="mt-1">
+                        <div className="flex items-baseline gap-1">
+                          <span className={`text-lg font-bold font-mono ${isHardwareLive && hardwareTelemetry?.gasDetected ? 'text-rose-600' : 'text-emerald-700'}`}>
+                            {patient.vitals.aqi}
+                          </span>
+                          <span className="text-[10px] text-slate-400">AQI</span>
+                        </div>
+                        <span className={`text-[10px] block truncate ${isHardwareLive && hardwareTelemetry?.gasDetected ? 'text-rose-600 font-semibold' : 'text-slate-400'}`}>
+                          {isHardwareLive ? (hardwareTelemetry?.gasDetected ? 'MQ2 Gas Alert' : 'MQ2 Live OK') : 'MQ2 Sensor'}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="bg-[#FAFBFB] col-span-2 lg:col-span-1 p-2.5 rounded-lg border border-slate-200/80 flex flex-col justify-between">
+                      <div className="flex justify-between items-start">
+                        <span className="text-[10px] text-slate-500 font-medium">Bed Presence</span>
+                        <Activity className="w-3.5 h-3.5 text-slate-400" />
+                      </div>
+                      <div className="mt-1">
+                        <div className="flex items-baseline gap-1">
+                          <span className="text-sm font-bold text-slate-800">
+                            {isHardwareLive && !hardwareTelemetry?.distanceValid ? 'No Echo' : patient.vitals.bedDistance < 50 ? 'Present' : 'Absent'}
+                          </span>
+                          <span className="text-[10px] text-slate-400 font-mono">
                             ({isHardwareLive && !hardwareTelemetry?.distanceValid ? '--' : patient.vitals.bedDistance}cm)
                           </span>
                         </div>
-                        <span className="text-[7px] text-yellow-400 block font-mono">
-                          {isHardwareLive ? 'HC-SR04 Live' : 'HC-SR04 Electro'}
+                        <span className="text-[10px] text-slate-400 block">
+                          {isHardwareLive ? 'HC-SR04 Live' : 'HC-SR04'}
                         </span>
                       </div>
                     </div>
@@ -383,7 +433,7 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                         ) : (
                           <button
                             onClick={() => onAdministerMedication(patient.id, index)}
-                            className="bg-blue-600 hover:bg-blue-700 text-white font-bold text-[9px] px-2.5 py-1 rounded tracking-wide uppercase transition-all shadow-sm"
+                            className="skeuo-btn-primary btn-anim-jello font-bold text-[9px] px-2.5 py-1 rounded tracking-wide uppercase"
                           >
                             Administer (RFID Swap)
                           </button>
@@ -472,19 +522,19 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                   <div className="flex flex-wrap gap-2 pt-1">
                     <button
                       onClick={() => onTriggerEmergency(bed.id, 'cardiac')}
-                      className="bg-rose-600 hover:bg-rose-700 text-white font-mono font-bold text-[9px] px-2.5 py-1.5 rounded transition-all shadow"
+                      className="skeuo-btn-danger btn-anim-sos-beacon font-mono font-bold text-[9px] px-2.5 py-1.5 rounded"
                     >
                       TACHYCARDIA ALERT (145 BPM)
                     </button>
                     <button
                       onClick={() => onTriggerEmergency(bed.id, 'hypoxia')}
-                      className="bg-red-500 hover:bg-red-600 text-white font-mono font-bold text-[9px] px-2.5 py-1.5 rounded transition-all shadow"
+                      className="skeuo-btn-danger btn-anim-jello font-mono font-bold text-[9px] px-2.5 py-1.5 rounded"
                     >
                       HYPOXIA CRISIS (84% SpO2)
                     </button>
                     <button
                       onClick={() => onTriggerEmergency(bed.id, 'fever')}
-                      className="bg-orange-500 hover:bg-orange-600 text-white font-mono font-bold text-[9px] px-2.5 py-1.5 rounded transition-all shadow"
+                      className="bg-orange-500 hover:bg-orange-600 text-white btn-anim-jello font-mono font-bold text-[9px] px-2.5 py-1.5 rounded shadow"
                     >
                       HYPERTHERMIA SPIKE (40.2C Temp)
                     </button>
@@ -572,12 +622,98 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                   </div>
 
                   <div className="space-y-1">
+                    <label className="text-[10px] uppercase font-bold text-slate-500 block">Patient Address</label>
+                    <input
+                      type="text"
+                      value={admitAddress}
+                      onChange={(e) => setAdmitAddress(e.target.value)}
+                      placeholder="House/Street, City, PIN"
+                      className="w-full text-xs p-2 border border-slate-200 rounded focus:ring-1 focus:ring-blue-500 outline-none bg-slate-50/50"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2">
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase font-bold text-slate-500 block">Emergency Contact</label>
+                      <input
+                        type="text"
+                        value={admitContactName}
+                        onChange={(e) => setAdmitContactName(e.target.value)}
+                        placeholder="Guardian name"
+                        className="w-full text-xs p-2 border border-slate-200 rounded focus:ring-1 focus:ring-blue-500 outline-none bg-slate-50/50"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-[10px] uppercase font-bold text-slate-500 block">Contact Phone</label>
+                      <input
+                        type="text"
+                        value={admitContactPhone}
+                        onChange={(e) => setAdmitContactPhone(e.target.value)}
+                        placeholder="+91 98..."
+                        className="w-full text-xs p-2 border border-slate-200 rounded focus:ring-1 focus:ring-blue-500 outline-none bg-slate-50/50"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="p-2.5 rounded-lg bg-indigo-50/80 border border-indigo-200 space-y-2">
+                    <div className="flex items-center justify-between text-[10px] font-mono">
+                      <span className="font-bold text-indigo-800">FAMILY BED LOGIN ACCESS</span>
+                      <span className="bg-white px-2 py-0.5 rounded border border-indigo-200 text-indigo-700 font-bold">ID: {bed.label}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <label className="text-[9px] uppercase font-bold text-slate-500 block">Family PIN</label>
+                        <input
+                          type="text"
+                          value={admitFamilyPin}
+                          onChange={(e) => setAdmitFamilyPin(e.target.value)}
+                          placeholder="1234"
+                          className="w-full text-xs font-mono p-1.5 border border-indigo-200 rounded bg-white outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[9px] uppercase font-bold text-slate-500 block">Init Charge (₹)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={admitInitialCharge}
+                          onChange={(e) => setAdmitInitialCharge(Number(e.target.value))}
+                          className="w-full text-xs font-mono p-1.5 border border-indigo-200 rounded bg-white outline-none"
+                        />
+                      </div>
+                      <div>
+                        <label className="text-[9px] uppercase font-bold text-slate-500 block">Advance Paid (₹)</label>
+                        <input
+                          type="number"
+                          min="0"
+                          value={admitAdvancePaid}
+                          onChange={(e) => setAdmitAdvancePaid(Number(e.target.value))}
+                          className="w-full text-xs font-mono p-1.5 border border-indigo-200 rounded bg-white outline-none"
+                        />
+                      </div>
+                    </div>
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[9px] text-indigo-700 font-mono">Advance Mode:</span>
+                      <select
+                        value={admitPayMethod}
+                        onChange={(e) => setAdmitPayMethod(e.target.value as 'UPI' | 'Cash' | 'Card' | 'Insurance')}
+                        className="text-[10px] font-mono px-2 py-1 border border-indigo-200 rounded bg-white outline-none"
+                      >
+                        <option value="UPI">UPI</option>
+                        <option value="Cash">Cash</option>
+                        <option value="Card">Card</option>
+                        <option value="Insurance">Insurance</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <div className="space-y-1">
                     <label className="text-[10px] uppercase font-bold text-slate-500 block">Attending Doctor Notes</label>
                     <textarea
                       value={notes}
                       onChange={(e) => setNotes(e.target.value)}
                       placeholder="Intake vitals baseline checks. Monitor 12-lead ECG. Oxygen protocol details..."
-                      className="w-full h-24 text-xs p-2 border border-slate-200 rounded focus:ring-1 focus:ring-blue-500 outline-none resize-none bg-slate-50/50"
+                      className="w-full h-16 text-xs p-2 border border-slate-200 rounded focus:ring-1 focus:ring-blue-500 outline-none resize-none bg-slate-50/50"
                     />
                   </div>
                 </div>
@@ -620,7 +756,7 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                     <button
                       type="button"
                       onClick={addRxItem}
-                      className="w-full py-1.5 bg-blue-50 text-blue-700 hover:bg-blue-100 rounded text-xs font-bold transition-all border border-blue-200"
+                      className="w-full py-1.5 skeuo-btn btn-anim-skew text-teal-700 rounded text-xs font-bold"
                     >
                       + Add Medication to Prescription List
                     </button>
@@ -638,7 +774,7 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                         <button
                           type="button"
                           onClick={() => removeRxItem(idx)}
-                          className="text-rose-500 hover:text-rose-700 text-[10px] font-bold"
+                          className="text-rose-500 hover:text-rose-700 text-[10px] font-bold btn-anim-jello px-1.5 py-0.5 rounded"
                         >
                           Delete
                         </button>
@@ -656,16 +792,17 @@ export const PatientModal: React.FC<PatientModalProps> = ({
                 <button
                   type="button"
                   onClick={onClose}
-                  className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded text-xs font-semibold"
+                  className="px-4 py-2 skeuo-btn btn-anim-skew text-slate-700 rounded text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs font-bold transition-all flex items-center gap-2 shadow"
+                  className="px-5 py-2 skeuo-btn-primary btn-anim-orbit rounded text-xs font-bold flex items-center gap-2"
                 >
-                  <UserPlus className="w-4 h-4" />
-                  Intake Patient to {bed.label} & Sync Sensors
+                  <span className="btn-orbit-rim" aria-hidden="true" />
+                  <UserPlus className="w-4 h-4 btn-orbit-icon" />
+                  <span>Intake Patient to {bed.label} & Sync Sensors</span>
                 </button>
               </div>
             </form>

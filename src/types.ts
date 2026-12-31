@@ -1,4 +1,40 @@
+export type UserRole = 'admin' | 'clinical' | 'family';
+
+export type FacilityScale = 'home-clinic' | 'small-hospital' | 'multi-ward';
+
+export interface AuthSession {
+  role: UserRole;
+  displayName: string;
+  bedId?: string; // scoped bed for family login (e.g. '1' for BED 01)
+  staffTitle?: string;
+}
+
 export type BedStatus = 'vacant' | 'stable' | 'routine' | 'alert';
+
+export interface BillingItem {
+  id: string;
+  description: string;
+  category: 'Bed & Nursing' | 'Medication' | 'Diagnostics' | 'Procedure' | 'Misc';
+  amount: number;
+  addedAt: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  amount: number;
+  method: 'UPI' | 'Cash' | 'Card' | 'Insurance';
+  reference?: string;
+  paidAt: string;
+  recordedBy: string;
+}
+
+export interface PatientBilling {
+  totalBilled: number;
+  amountPaid: number;
+  insuranceProvider?: string;
+  items: BillingItem[];
+  payments: PaymentRecord[];
+}
 
 export interface Medication {
   name: string;
@@ -15,6 +51,10 @@ export interface Patient {
   gender: string;
   bedId: string;
   condition: string;
+  address?: string;
+  emergencyContactName?: string;
+  emergencyContactPhone?: string;
+  familyPin?: string;
   vitals: {
     heartRate: number; // BPM
     spo2: number;      // %
@@ -37,6 +77,7 @@ export interface Patient {
   admittedAt: string;
   notes: string;
   medications: Medication[];
+  billing?: PatientBilling;
 }
 
 export interface Bed {
